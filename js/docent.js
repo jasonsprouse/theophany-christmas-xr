@@ -3,7 +3,7 @@ import { glowSprite } from './textures.js';
 
 export const SCRIPT = {
   welcome: "Welcome to The Physics of Theophany Christmas Exhibit. I'm Lux, your guide. Take your time exploring the vaulted hall, click any embossed medallion or hanging glass ornament for a closer look, or press T for a guided tour.",
-  exhibit: "Before you stands the central crystal pane, etched with the flowing line-art contours of The Miracles of the Holy Spirit between four backlit filigree pillars. Press L or click the glass to shift its illumination.",
+  exhibit: "Before you stands the central crystal pane, etched with the flowing line-art contours of The Miracles of the Holy Spirit — photographs taken through the curved acrylic of the Dallas World Aquarium on September 19, 2005 — framed between four backlit filigree pillars. Press L or click the glass to shift its illumination.",
   trees: "Each perimeter evergreen carries hand-style beveled diamond crystal ornaments etched with the same figure. Click any hanging diamond ornament to examine it up close.",
   ornament: "Here is the beveled crystal ornament up close. Move the arrow keys or drag to turn it, and click anywhere or press Escape to return it to the tree.",
   door: "The great oak doors open onto the winter courtyard. Step outside into the snowfall and look skyward as the drone show lifts off above the fountain.",
