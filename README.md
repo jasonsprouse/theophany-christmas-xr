@@ -1,21 +1,116 @@
-# The Physics of Theophany: Christmas XR Exhibit (v2)
+# The Physics of Theophany: Christmas XR Exhibit
 
-**Live (`main`):** https://jasonsprouse.github.io/theophany-christmas-xr/ · **Development branch:** `dev`
+[![Live WebXR Exhibit](https://img.shields.io/badge/LIVE_WEBXR_EXHIBIT-jasonsprouse.github.io%2Ftheophany--christmas--xr-d9ad50?style=for-the-badge&logo=github)](https://jasonsprouse.github.io/theophany-christmas-xr/)
+[![Guided Tour](https://img.shields.io/badge/LAUNCH_GUIDED_TOUR-%3Ftour%3D1-70c8ff?style=for-the-badge)](https://jasonsprouse.github.io/theophany-christmas-xr/?tour=1&enter=1)
+[![Courtyard Drone Show](https://img.shields.io/badge/FOUNTAIN_%26_DRONE_SHOW-%3Fspawn%3Dfountain-52c47c?style=for-the-badge)](https://jasonsprouse.github.io/theophany-christmas-xr/?spawn=fountain&enter=1&act=1)
 
-A WebXR / VR and desktop 3D exhibition built with Three.js 0.160 (matching the static architecture of `physics-of-theophany-xr` and `gfp-investor-xr`) from the exhibit concept image and etched-glass ornament photograph.
+An interactive **WebXR / VR and Desktop 3D Christmas Art Exhibition** built with Three.js `0.160.0` (matching the static WebXR architecture of [`physics-of-theophany-xr`](https://github.com/jasonsprouse/physics-of-theophany-xr) and [`gfp-investor-xr`](https://github.com/jasonsprouse/gfp-investor-xr)).
 
-## What's Inside (v2)
+---
 
-| Area | Highlights |
+## About the Exhibit
+
+This seasonal WebXR installation explores how a single contemplative visual motif can move across media—from photography to architectural sculpture, etched holiday glass, choral soundscape, and choreographed night-sky light.
+
+The central line-art motif is traced from *The Miracles of the Holy Spirit*, a set of 35 mm photographs taken through the curved acrylic viewing tunnel of the **Dallas World Aquarium on September 19, 2005**. Here, those flowing refractive contours are reimagined in three linked expressions:
+
+1. **The Vaulted Sanctuary Centerpiece:** Inspired by the museum gallery concept below, a carved stone crypt hall frames an etched crystal glass slab set between four backlit alabaster filigree pillars on a circular mahogany plinth encircled by ten embossed bronze medallions and an engraved brass plaque (*"11:11 · The Physics of Theophany · Miracles of the Holy Spirit · Divine Providence"*).
+2. **Etched Crystal Christmas Ornaments:** Along the stone alcoves stand twenty decorated evergreens hung with beveled diamond glass ornaments faithfully modeled on the physical ornaments below—each inspectable up close in 3D/VR.
+3. **The Snowlit Fountain Courtyard & Drone Show:** Stepping toward the tall oak cathedral doors at the far end of the hall causes them to swing open to a bronze bell chime, revealing falling winter snow, a color-synced three-tier fountain, and a 1,600-drone volumetric show rising into the moonlit aurora sky.
+
+### Visual Inspiration & Reference Artwork
+
+| Vaulted Gallery Centerpiece Concept | Physical Etched Diamond Glass Ornaments |
+| :---: | :---: |
+| ![Exhibit Concept — The Physics of Theophany Vaulted Hall](assets/exhibit-concept.jpg) | ![Etched Diamond Glass Christmas Ornaments — Miracles of the Holy Spirit](assets/ornaments-photo.jpg) |
+| *Architectural concept showing the backlit filigree pillars, central etched glass slab, circular mahogany plinth, embossed bronze medallions, and front lectern plaque.* | *Physical beveled diamond crystal ornaments hung on a lit evergreen, etched with the theophany line art, twin `\|\|` marks, and bottom inscription.* |
+
+---
+
+## Live Production Deep Links
+
+Open directly on desktop, mobile, or in a WebXR headset browser (Meta Quest, Apple Vision Pro, PC VR):
+
+- **Main Entrance (Free Roam):** https://jasonsprouse.github.io/theophany-christmas-xr/
+- **70-Second Cinematic Guided Tour:** https://jasonsprouse.github.io/theophany-christmas-xr/?tour=1&enter=1
+- **Centerpiece Sculpture & Tilted Plaque:** https://jasonsprouse.github.io/theophany-christmas-xr/?spawn=exhibit&enter=1
+- **Perimeter Christmas Tree & Ornaments:** https://jasonsprouse.github.io/theophany-christmas-xr/?spawn=tree&enter=1
+- **Animated Oak Cathedral Doors:** https://jasonsprouse.github.io/theophany-christmas-xr/?spawn=door&enter=1
+- **Fountain Courtyard & 1,600-Drone Show (`act=1..8`):** https://jasonsprouse.github.io/theophany-christmas-xr/?spawn=fountain&enter=1&act=1
+- **Balanced Performance Mode (No Desktop Bloom/Shadows):** https://jasonsprouse.github.io/theophany-christmas-xr/?quality=balanced
+
+---
+
+## v2 Walkthrough & Technical Breakdown
+
+### 1. Procedural PBR Materials & Textures ([`js/textures.js`](js/textures.js))
+All architectural surfaces use deterministic procedural diffuse, bump, and roughness maps generated on load with zero external 3D asset packs:
+- Carved limestone masonry walls and vaulting with recessed mortar relief and warm sconce catch-lights.
+- Polished cathedral flagstone floors inside and damp specular winter pavers outside in the courtyard.
+- Varnished mahogany plinth woodgrain, heavy oak door planks, backlit alabaster filigree lattice panels, 10 unique embossed bronze medallions (`I–X`), etched ornament typography, and crystalline snowflake sprites.
+
+### 2. Vaulted Crypt Hall, Centerpiece & Animated Doors ([`js/hall.js`](js/hall.js))
+- **Architecture:** Ribbed Romanesque/Gothic stone bays with sculpted column bases/capitals, bronze keystones, flickering wrought-iron wall candle sconces, floating golden dust motes, and framed gallery prints of both source images on the entrance wall.
+- **Interactive Centerpiece:** Two-tier mahogany plinth with brass molding, **10 clickable embossed bronze medallions** (each triggering a reflection from Lux), a `32°` museum-lectern plaque, **4 backlit filigree pillars**, and a physical crystal glass pane driven by a custom GLSL contour-energy shader. Press `L` or click the glass pane to cycle **Cathedral Warm**, **Prismatic Crystal**, and **11:11 Resonance** lighting.
+- **Animated Double Oak Doors:** Arched oak doors fitted with wrought-iron straps, brass pull rings, and Cross Pattée emblems swing outward automatically as you approach, ringing a bronze cathedral bell and launching the outdoor drone swarm on first exit.
+
+### 3. Organic Christmas Trees & 3D Ornament Inspector ([`js/trees.js`](js/trees.js))
+- **20 Decorated Evergreens:** 14 indoor alcove trees with wrapped gifts at their bases plus 6 snow-dusted courtyard trees, built from 7-tier sculpted scalloped pine boughs, spiral gold garlands, instanced twinkling fairy lights, and reflective crimson/gold/pearl baubles.
+- **Interactive 3D Crystal Ornament Inspector:** Every indoor tree carries beveled `ExtrudeGeometry` diamond ornaments etched with `assets/theophany-lineart.jpg` and bottom typography. Click (or VR-trigger) any ornament to inspect a magnified, rotatable 3D crystal ornament framed against a gold-rimmed obsidian velvet loupe.
+
+### 4. Winter Courtyard, Falling Snow & Color-Synced Fountain ([`js/courtyard.js`](js/courtyard.js))
+- **Winter Night Environment:** Wet stone pavers, snow-dusted perimeter balustrades, wrought-iron street lanterns, **4 clickable stone viewing benches** (sit back with a tilted skyward gaze for the drone show), crescent moon and northern aurora sky shader, soft rolling hills with layered pines and twin abbey spires, and `2,400` falling snowflakes clipped strictly outside the hall.
+- **Synchronized 3-Tier Fountain:** Custom GLSL rippling basin water shader, `3,200` water jet and cascade particles (including 8 inward dancing rim jets), and underwater lights that automatically shift color to match each active drone formation overhead.
+
+### 5. 1,600-Drone Volumetric 3D Show ([`js/drones.js`](js/drones.js))
+Upgraded to **1,600 volumetric 3D drones** with staggered wave liftoff from the distant terrace and 8 choreographed 3D formations (auto-cycling, or press `1–8` / `Space` to relaunch):
+1. **Star of Bethlehem** *(3D radiating octagram — warm gold & white)*
+2. **3D Christmas Tree** *(emerald cone, climbing gold ribbon, jewel ornaments, crown star)*
+3. **Templar Cross Pattée** *(deep crimson core with burnished gold rim)*
+4. **Crystal Diamond Ornament** *(rotating 3D beveled diamond with `||` marks & eyelet)*
+5. **The Theophany Figure** *(sampled directly from `assets/theophany-lineart.jpg`)*
+6. **9-String Celestial Harp** *(3D golden frame with vibrating harmonic strings)*
+7. **11:11 Cathedral Monolith** *(flanked by twin golden columns)*
+8. **NOËL Grand Finale** *(festive crimson & gold encircled by a halo ring)*
+
+| Act 1 · Star of Bethlehem & Courtyard Fountain | Act 2 · 3D Christmas Tree & Synced Emerald Fountain |
+| :---: | :---: |
+| ![Courtyard Fountain, Snowfall, Rolling Hills Horizon, and Act 1 Star of Bethlehem 3D Drones](docs/screenshots/courtyard-star-of-bethlehem.png) | ![Act 2 3D Spiral Christmas Tree Drone Formation with Emerald and Gold Synced Fountain Lighting](docs/screenshots/courtyard-christmas-tree.png) |
+
+### 6. Spatial Cathedral Audio ([`js/audio.js`](js/audio.js))
+- **Built-In Templar-Style Plainchant:** Zero-dependency Web Audio synthesizer performing two original modal chant movements (**D Dorian Processional** and **A Phrygian Vespers**) with warm glottal vocal filtering, parallel organum, bass drone, and stereo cathedral reverb—plus synthesized inharmonic bronze cathedral bells.
+- **Spatial Outdoor Acoustics:** As you pass through the oak doors, the choir gently warms and muffles behind you while distance-attenuated fountain water and crisp winter night breeze rise around you. A real-time `AnalyserNode` drives subtle audio-reactive breathing across the centerpiece light pillars, etched contours, and fountain jet.
+- **Custom Hymn MP3 Support:** Click **Load MP3** in the top-right toolbar to play any local audio recording directly through the cathedral acoustics, or place a file at `assets/hymn.mp3` and set `"customHymn": "assets/hymn.mp3"` in [`assets/audio-config.json`](assets/audio-config.json).
+
+### 7. Guide "Lux", Guided Tour & WebXR Controls ([`js/docent.js`](js/docent.js), [`js/xrControls.js`](js/xrControls.js), [`js/main.js`](js/main.js))
+- **Lux Companion:** Luminous orb with Web Speech narration and crisp captions (positioned cleanly above `VRButton` on desktop and floating below eye-line in WebXR).
+- **Cinematic Guided Tour (`T`):** Smooth 70-second spline walkthrough gliding through the nave, circling the centerpiece, toggling Prismatic Crystal light, showcasing a beveled ornament close-up, passing through the opening oak doors, and tilting skyward for the drone launch. Any movement key or VR stick input immediately hands back free-roam control.
+- **Desktop & VR Performance:** Desktop uses `RoomEnvironment` PMREM reflections + selective `UnrealBloomPass` + soft spotlight shadows; entering a WebXR headset session automatically bypasses desktop screen-space post-processing for smooth stereo frame rates and activates the **parabolic teleport arc** and bronze **Left-Wrist Command Deck**.
+
+---
+
+## Controls & Shortcuts
+
+| Input | Action |
 |---|---|
-| **Vaulted Crypt Hall** (`js/hall.js`, `js/textures.js`) | Procedural PBR limestone masonry (diffuse, bump, roughness), polished flagstone floor, ribbed arches with bronze keystones, flickering wrought-iron wall sconces, floating golden dust motes, and framed gallery prints on the entrance wall. |
-| **Centerpiece Sculpture** (`js/hall.js`) | Two-tier mahogany plinth with brass trim, **10 clickable embossed bronze medallions**, a tilted museum lectern plaque (*11:11 · The Physics of Theophany · Miracles of the Holy Spirit · Divine Providence*), **4 backlit filigree alabaster pillars**, and a crystal glass pane with a custom GLSL contour energy shader (`L` or click to switch **Cathedral Warm**, **Prismatic Crystal**, and **11:11 Resonance**). |
-| **Animated Oak Cathedral Doors** (`js/hall.js`) | Arched oak double doors with wrought-iron straps, brass pull rings, and Cross Pattée emblems that swing open automatically on approach, tolling a bronze bell and launching the courtyard drone show. |
-| **Decorated Trees & 3D Ornament Inspector** (`js/trees.js`) | 20 multi-tiered scalloped evergreens (14 indoor alcoves with wrapped gifts + 6 frost-dusted courtyard trees) with spiral gold garlands, twinkling fairy bulbs, reflective baubles, and **3D beveled diamond etched glass ornaments**. Click or VR-trigger any ornament to examine a magnified 3D crystal view up close. |
-| **Winter Courtyard & Synced Fountain** (`js/courtyard.js`) | Wet winter stone pavers, falling courtyard snow (strictly clipped outside the hall), moonlit sky with subtle winter aurora, rolling hills & abbey spires horizon, wrought-iron street lanterns, **clickable stone viewing benches**, and a 3-tier fountain with a GLSL rippling water shader whose lighting mirrors every drone act. |
-| **1,600-Drone 3D Show** (`js/drones.js`) | Volumetric 3D formations cycling automatically (or jump with `1–8` / `Space` to relaunch): Star of Bethlehem → 3D Christmas Tree → Templar Cross Pattée → Crystal Diamond Ornament → The Theophany Figure → 9-String Celestial Harp → 11:11 Cathedral Monolith → NOËL Grand Finale. |
-| **Spatial Cathedral Audio** (`js/audio.js`) | Zero-dependency Web Audio engine with two modal Templar-style plainchant movements (D Dorian & A Phrygian), cathedral reverb, synthesized bronze bells, distance-attenuated fountain water, winter breeze, real-time FFT reactivity, and a **Load MP3** toolbar button (plus `assets/audio-config.json`) for playing your own hymn recording. |
-| **Guide "Lux", Guided Tour & WebXR** (`js/docent.js`, `js/xrControls.js`) | Luminous guide companion with Web Speech narration and non-overlapping captions, a 70-second **Cinematic Guided Tour (`T`)**, desktop click/drag + pointer-lock controls, and full WebXR support with a **parabolic teleport arc** and a **bronze Left-Wrist Command Deck**. |
+| `W A S D` / Arrow Keys (+ `Shift` to run) | Walk / turn inspected ornament |
+| Mouse (Pointer Lock or Click-and-Drag) | Look around |
+| `Click` (or VR Trigger) | Inspect tree ornaments, read bronze medallions, cycle centerpiece light mode, or sit on courtyard benches |
+| `T` | Start / stop 70-second Cinematic Guided Tour |
+| `L` | Cycle Centerpiece Illumination (*Cathedral Warm* / *Prismatic Crystal* / *11:11 Resonance*) |
+| `F` / `E` | Jump to Fountain Courtyard / Entrance |
+| `1–8` / `Space` | Jump to Drone Act 1–8 / Relaunch drone swarm |
+| `H` / `M` / `Esc` | Ask Lux / Mute audio / Close ornament inspector or stand up |
+| **WebXR Headsets** | Left stick walks · Right stick snap-turns · Right grip teleports (arc) · Trigger interacts · Left wrist opens Command Deck |
+
+---
+
+## Verification Summary
+
+- **Syntax Validation:** All 9 ES modules (`audio.js`, `courtyard.js`, `docent.js`, `drones.js`, `hall.js`, `main.js`, `textures.js`, `trees.js`, `xrControls.js`) verified cleanly with `node --check`.
+- **Browser Visual QA:** Inspected across entry overlay, vaulted hall, centerpiece (Warm & Prismatic modes), perimeter tree, 3D ornament inspector, opening oak doors, and multiple courtyard drone acts with **0 JavaScript console errors** and **0 failed/404 network requests**.
+
+---
 
 ## Running Locally
 
@@ -24,18 +119,28 @@ powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 8093
 # Open http://localhost:8093/
 ```
 
-**Controls:**
-- `W A S D` / Arrows: walk · `Shift`: run · `Mouse` (pointer-lock or click-drag): look
-- `Click`: inspect beveled ornaments, read bronze medallions, cycle centerpiece lighting, or sit on courtyard benches
-- `T`: Cinematic Guided Tour · `L`: Light Mode · `F`: Fountain Courtyard · `E`: Entrance · `1–8`: Drone Acts · `Space`: Relaunch Drones · `H`: Ask Lux · `M`: Mute
+*(Any static web server works—no build step or npm install required. WebXR headsets require HTTPS, provided automatically by GitHub Pages.)*
 
-**Deep Links:**
-- `?spawn=exhibit&enter=1` — Centerpiece & tilted plaque close-up
-- `?spawn=tree&enter=1` — Decorated perimeter tree
-- `?spawn=door&enter=1` — Animated oak cathedral doors opening onto snow & fountain
-- `?spawn=fountain&enter=1&act=1` — Fountain courtyard (`act=1..8`)
-- `?tour=1&enter=1` — Launch directly into the Guided Tour
-- `?quality=balanced` — Disable desktop bloom/shadows for lighter hardware
+## Repository Structure
 
-## Custom Hymn Audio
-Click **Load MP3** in the top-right toolbar to play any local MP3/WAV immediately through the cathedral acoustic engine, or place a recording at `assets/hymn.mp3` and set `"customHymn": "assets/hymn.mp3"` in `assets/audio-config.json`.
+```text
+├── index.html                  # Landing UI, HUD toolbar & Three.js 0.160 import map
+├── css/style.css               # Museum-gold & obsidian UI styling
+├── serve.ps1                   # Zero-dependency PowerShell static dev server
+├── assets/
+│   ├── audio-config.json       # Optional custom MP3 audio configuration
+│   ├── exhibit-concept.jpg     # Source concept art (vaulted gallery centerpiece)
+│   ├── ornaments-photo.jpg     # Source photo (etched beveled diamond ornaments)
+│   └── theophany-lineart.jpg   # Clean line-art trace used on glass, ornaments & drones
+├── docs/screenshots/           # Verified live v2 WebXR renders
+└── js/
+    ├── textures.js             # Procedural PBR diffuse/bump/roughness & medallion library
+    ├── hall.js                 # Groin-vaulted hall, centerpiece shader & animated oak doors
+    ├── trees.js                # 20 scalloped evergreens & 3D ornament inspector
+    ├── courtyard.js            # Snowfall, wet pavers, skyline, benches & GLSL ripple fountain
+    ├── drones.js               # 1,600-drone volumetric 3D choreographed show
+    ├── audio.js                # Modal plainchant, bronze bells, FFT & spatial courtyard audio
+    ├── docent.js               # Lux guide companion & 70-second Cinematic Guided Tour
+    ├── xrControls.js           # Desktop, touch & WebXR teleport arc + wrist command deck
+    └── main.js                 # Scene orchestrator, PMREM, desktop bloom & XR pipeline
+```
