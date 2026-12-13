@@ -82,14 +82,8 @@ Upgraded to **1,600 volumetric 3D drones** with staggered wave liftoff from the 
 - **Spatial Outdoor Acoustics:** As you pass through the oak doors, the choir gently warms and muffles behind you while distance-attenuated fountain water and crisp winter night breeze rise around you. A real-time `AnalyserNode` drives subtle audio-reactive breathing across the centerpiece light pillars, etched contours, and fountain jet.
 - **Custom Hymn MP3 Support:** Click **Load MP3** in the top-right toolbar to play any local audio recording directly through the cathedral acoustics, or place a file at `assets/hymn.mp3` and set `"customHymn": "assets/hymn.mp3"` in [`assets/audio-config.json`](assets/audio-config.json).
 
-### 7. Guide "Lux", Pre-Recorded Gemini TTS Vocals, Guided Tour & WebXR Controls ([`js/docent.js`](js/docent.js), [`tools/generate_docent_audio.mjs`](tools/generate_docent_audio.mjs), [`js/xrControls.js`](js/xrControls.js), [`js/main.js`](js/main.js))
-- **Studio Pre-Recorded Docent Pipeline:** `docent.js` loads [`assets/docent/manifest.json`](assets/docent/manifest.json) and plays pre-recorded narration clips directly through the Web Audio cathedral bus (gentle cathedral reverb + automatic choir ducking + reliable WebXR headset playback), falling back gracefully to browser `speechSynthesis` when clips are absent.
-- **Generating Gemini 3.8 Flash TTS Vocals:** Run the zero-dependency generator with a `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/apikey):
-  ```powershell
-  $env:GEMINI_API_KEY = "YOUR_KEY"
-  node tools/generate_docent_audio.mjs --sample          # audition Sulafat, Charon, Vindemiatrix & Kore
-  node tools/generate_docent_audio.mjs --voice Sulafat   # render all 20 clips & update manifest.json
-  ```
+### 7. Guide "Lux", Pre-Recorded Neural Narration, Guided Tour & WebXR Controls ([`js/docent.js`](js/docent.js), [`js/xrControls.js`](js/xrControls.js), [`js/main.js`](js/main.js))
+- **Pre-Recorded Studio MP3 Narration:** All 20 Lux narration lines (6 main stations, 10 embossed bronze medallions, and 4 interactive cues) are pre-rendered as 128 kbps MP3 files in [`assets/docent/`](assets/docent/manifest.json) using **Kokoro-82M** (Apache 2.0, voice `af_heart`) and routed through the Web Audio cathedral bus (gentle cathedral reverb, automatic choir ducking, and reliable WebXR headset playback), with seamless fallback to browser `speechSynthesis`.
 - **Lux Companion:** Luminous orb with Web Speech narration and crisp captions (positioned cleanly above `VRButton` on desktop and floating below eye-line in WebXR).
 - **Cinematic Guided Tour (`T`):** Smooth 70-second spline walkthrough gliding through the nave, circling the centerpiece, toggling Prismatic Crystal light, showcasing a beveled ornament close-up, passing through the opening oak doors, and tilting skyward for the drone launch. Any movement key or VR stick input immediately hands back free-roam control.
 - **Desktop & VR Performance:** Desktop uses `RoomEnvironment` PMREM reflections + selective `UnrealBloomPass` + soft spotlight shadows; entering a WebXR headset session automatically bypasses desktop screen-space post-processing for smooth stereo frame rates and activates the **parabolic teleport arc** and bronze **Left-Wrist Command Deck**.

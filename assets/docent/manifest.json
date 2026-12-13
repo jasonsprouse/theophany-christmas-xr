@@ -1,6 +1,27 @@
 {
-  "model": "gemini-3.8-flash-tts",
-  "voice": null,
-  "style": null,
-  "clips": {}
+  "model": "Kokoro-82M (Apache 2.0)",
+  "voice": "af_heart",
+  "format": "mp3",
+  "clips": {
+    "welcome": "assets/docent/welcome.mp3",
+    "exhibit": "assets/docent/exhibit.mp3",
+    "trees": "assets/docent/trees.mp3",
+    "ornament": "assets/docent/ornament.mp3",
+    "door": "assets/docent/door.mp3",
+    "fountain": "assets/docent/fountain.mp3",
+    "medallion_0": "assets/docent/medallion_0.mp3",
+    "medallion_1": "assets/docent/medallion_1.mp3",
+    "medallion_2": "assets/docent/medallion_2.mp3",
+    "medallion_3": "assets/docent/medallion_3.mp3",
+    "medallion_4": "assets/docent/medallion_4.mp3",
+    "medallion_5": "assets/docent/medallion_5.mp3",
+    "medallion_6": "assets/docent/medallion_6.mp3",
+    "medallion_7": "assets/docent/medallion_7.mp3",
+    "medallion_8": "assets/docent/medallion_8.mp3",
+    "medallion_9": "assets/docent/medallion_9.mp3",
+    "bench": "assets/docent/bench.mp3",
+    "light_warm": "assets/docent/light_warm.mp3",
+    "light_prism": "assets/docent/light_prism.mp3",
+    "light_resonance": "assets/docent/light_resonance.mp3"
+  }
 }
