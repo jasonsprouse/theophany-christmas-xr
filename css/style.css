@@ -1,0 +1,280 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #050407;
+  font-family: Georgia, 'Times New Roman', serif;
+  color: #f4e6c6;
+  user-select: none;
+}
+
+canvas {
+  display: block;
+}
+
+/* Landing Overlay */
+#overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(36, 24, 12, 0.88), rgba(4, 4, 9, 0.97));
+  backdrop-filter: blur(5px);
+  z-index: 20;
+  transition: opacity 0.85s ease;
+}
+
+#overlay.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.card {
+  max-width: 650px;
+  margin: 16px;
+  padding: 34px 40px 30px;
+  text-align: center;
+  border: 1px solid rgba(212, 170, 94, 0.65);
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(24, 17, 10, 0.88), rgba(12, 9, 7, 0.94));
+  box-shadow: 0 0 80px rgba(255, 196, 104, 0.16), inset 0 0 32px rgba(255, 224, 160, 0.05);
+}
+
+.card img {
+  width: 112px;
+  filter: drop-shadow(0 0 12px rgba(159, 216, 255, 0.85));
+  margin-bottom: 10px;
+  mix-blend-mode: screen;
+}
+
+.card h1 {
+  margin: 0 0 6px;
+  font-size: 29px;
+  letter-spacing: 2.5px;
+  color: #f3d796;
+}
+
+.card h2 {
+  margin: 0 0 18px;
+  font-size: 14px;
+  font-weight: normal;
+  letter-spacing: 3.2px;
+  color: #ceb484;
+}
+
+.card p {
+  line-height: 1.6;
+  font-size: 15px;
+  color: #e9d9b8;
+  margin: 0 0 18px;
+}
+
+.cta-row {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.btn-primary, .btn-secondary {
+  padding: 12px 26px;
+  font: 600 14px Georgia, serif;
+  letter-spacing: 1.8px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.btn-primary {
+  color: #1a1208;
+  background: linear-gradient(180deg, #f6dc9b, #b98e42);
+  border: 1px solid #fae6b5;
+  box-shadow: 0 4px 20px rgba(235, 185, 92, 0.3);
+}
+
+.btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 26px rgba(245, 200, 110, 0.48);
+}
+
+.btn-secondary {
+  color: #f3d796;
+  background: rgba(34, 24, 14, 0.72);
+  border: 1px solid rgba(212, 170, 94, 0.6);
+}
+
+.btn-secondary:hover {
+  background: rgba(60, 42, 22, 0.85);
+}
+
+.keys {
+  font-size: 12.5px;
+  color: #bda478;
+  margin-top: 18px;
+  line-height: 1.8;
+}
+
+kbd {
+  border: 1px solid rgba(185, 146, 82, 0.6);
+  border-radius: 3px;
+  padding: 1px 5px;
+  background: rgba(255, 232, 180, 0.06);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+  color: #f3d796;
+}
+
+/* Top-Left Status HUD */
+#hud {
+  position: fixed;
+  top: 16px;
+  left: 18px;
+  padding: 7px 14px;
+  background: rgba(9, 7, 10, 0.68);
+  border: 1px solid rgba(212, 170, 94, 0.38);
+  border-radius: 5px;
+  font-size: 13.5px;
+  letter-spacing: 1.6px;
+  color: #d9eeff;
+  text-shadow: 0 1px 6px #000;
+  backdrop-filter: blur(4px);
+  z-index: 8;
+}
+
+#hud:empty {
+  display: none;
+}
+
+/* Top-Right Compact Exhibit Toolbar */
+#toolbar {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 58vw;
+  z-index: 9;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+#toolbar.visible {
+  opacity: 0.92;
+  pointer-events: auto;
+}
+
+#toolbar button, #toolbar label.tool-btn {
+  padding: 6px 11px;
+  font: 600 11.5px Georgia, serif;
+  letter-spacing: 0.9px;
+  color: #f2dfb5;
+  background: rgba(14, 11, 9, 0.72);
+  border: 1px solid rgba(208, 165, 88, 0.45);
+  border-radius: 4px;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+#toolbar button:hover, #toolbar label.tool-btn:hover {
+  background: rgba(46, 33, 18, 0.9);
+  border-color: #f3d796;
+}
+
+#toolbar button.active {
+  color: #181006;
+  background: linear-gradient(180deg, #f3d796, #c69a4a);
+  border-color: #fff0c4;
+}
+
+#mp3-input {
+  display: none;
+}
+
+/* Center Interaction Hover Hint */
+#hint {
+  position: fixed;
+  left: 50%;
+  top: calc(50% + 22px);
+  transform: translateX(-50%);
+  padding: 5px 14px;
+  background: rgba(10, 8, 6, 0.76);
+  border: 1px solid rgba(235, 198, 122, 0.55);
+  border-radius: 16px;
+  font-size: 13px;
+  letter-spacing: 0.8px;
+  color: #f8e5b8;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+  z-index: 8;
+}
+
+#hint.show {
+  opacity: 1;
+}
+
+/* Docent Captions — safely above Three.js VRButton (bottom: 20px) */
+#caption {
+  position: fixed;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  max-width: min(820px, 90vw);
+  padding: 13px 20px;
+  background: rgba(10, 8, 6, 0.84);
+  border: 1px solid rgba(212, 170, 94, 0.3);
+  border-left: 3px solid #f0d084;
+  border-radius: 4px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #f6e8ca;
+  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transition: opacity 0.45s ease;
+  pointer-events: none;
+  z-index: 8;
+}
+
+#caption.show {
+  opacity: 1;
+}
+
+#crosshair {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  border-radius: 50%;
+  background: rgba(255, 240, 210, 0.65);
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.7);
+  z-index: 6;
+  pointer-events: none;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+#crosshair.hover {
+  transform: scale(1.8);
+  background: #ffe08a;
+}
+
+#walk {
+  display: none;
+  position: fixed;
+  right: 24px;
+  bottom: 112px;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  border: 2px solid #ecd08e;
+  background: rgba(20, 14, 8, 0.68);
+  color: #ecd08e;
+  font: 600 14px Georgia, serif;
+  z-index: 9;
+}

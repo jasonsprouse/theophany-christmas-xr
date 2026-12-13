@@ -4,26 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>The Physics of Theophany: Christmas XR Exhibit</title>
-  <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #050407; font-family: Georgia, 'Times New Roman', serif; color: #f3e3bd; }
-    canvas { display: block; }
-    #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(40,28,14,0.92), rgba(5,4,7,0.98)); z-index: 10; transition: opacity 0.8s; }
-    #overlay.hidden { opacity: 0; pointer-events: none; }
-    .card { max-width: 620px; padding: 36px 40px; text-align: center; border: 1px solid #b08a4a; border-radius: 6px; background: rgba(20,14,8,0.7); box-shadow: 0 0 60px rgba(255,190,100,0.15); }
-    .card h1 { margin: 0 0 4px; font-size: 30px; letter-spacing: 2px; color: #ecd08e; }
-    .card h2 { margin: 0 0 18px; font-size: 16px; font-weight: normal; letter-spacing: 3px; color: #cdb48a; }
-    .card p { line-height: 1.55; font-size: 15px; }
-    .card img { width: 120px; filter: drop-shadow(0 0 8px #9fd8ff); margin-bottom: 10px; mix-blend-mode: screen; }
-    #enter { margin-top: 14px; padding: 12px 34px; font: 600 16px Georgia, serif; letter-spacing: 2px; color: #1a1208; background: linear-gradient(#f1d58f, #b08a4a); border: 0; border-radius: 4px; cursor: pointer; }
-    .keys { font-size: 13px; color: #bfa77a; margin-top: 16px; line-height: 1.7; }
-    kbd { border: 1px solid #8a6d3d; border-radius: 3px; padding: 0 5px; font-family: monospace; }
-    #caption { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%); max-width: min(820px, 90vw); padding: 14px 20px; background: rgba(10,8,6,0.78); border-left: 3px solid #ecd08e; font-size: 17px; line-height: 1.5; opacity: 0; transition: opacity 0.5s; pointer-events: none; z-index: 5; }
-    #caption.show { opacity: 1; }
-    #hud { position: fixed; top: 16px; left: 18px; padding: 4px 10px; background: rgba(5,4,7,0.55); border-radius: 3px; font-size: 14px; letter-spacing: 2px; color: #cfe8ff; text-shadow: 0 0 8px #000; z-index: 5; }
-    #hud:empty { display: none; }
-    #crosshair { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255,240,210,0.6); z-index: 4; pointer-events: none; }
-    #walk { display: none; position: fixed; right: 24px; bottom: 120px; width: 84px; height: 84px; border-radius: 50%; border: 2px solid #ecd08e; background: rgba(20,14,8,0.6); color: #ecd08e; font: 600 14px Georgia; z-index: 6; }
-  </style>
+  <link rel="stylesheet" href="css/style.css" />
   <script type="importmap">
     {
       "imports": {
@@ -36,22 +17,44 @@
 <body>
   <div id="overlay">
     <div class="card">
-      <img src="assets/theophany-lineart.jpg" alt="Theophany line art" />
+      <img src="assets/theophany-lineart.jpg" alt="Theophany etched line art" />
       <h1>THE PHYSICS OF THEOPHANY</h1>
-      <h2>MIRACLES OF THE HOLY SPIRIT · A CHRISTMAS EXHIBIT</h2>
-      <p>Walk the candlelit crypt with Lux, your AI docent. Templar-style chant plays as you go. Visit the glass exhibit and the decorated trees, then step out the far door to the fountain courtyard and the drone show.</p>
-      <button id="enter">ENTER THE EXHIBIT</button>
+      <h2>MIRACLES OF THE HOLY SPIRIT · CHRISTMAS XR EXHIBIT</h2>
+      <p>
+        Explore the candlelit vaulted hall accompanied by modal Templar-style chant and your guide Lux.
+        Inspect the crystal centerpiece, embossed bronze medallions, and beveled etched glass ornaments,
+        then walk through the oak cathedral doors into the snowlit fountain courtyard for a 1,600-drone show.
+      </p>
+      <div class="cta-row">
+        <button id="enter" class="btn-primary">ENTER FREE ROAM</button>
+        <button id="enter-tour" class="btn-secondary">GUIDED TOUR</button>
+      </div>
       <div class="keys">
-        <kbd>W A S D</kbd> walk · <kbd>Mouse</kbd> look · <kbd>Shift</kbd> run · <kbd>H</kbd> ask Lux<br />
-        <kbd>F</kbd> jump to fountain · <kbd>E</kbd> back to entrance · <kbd>M</kbd> mute music<br />
-        VR: left stick walk · right stick turn · trigger asks Lux
+        <kbd>W A S D</kbd> walk · <kbd>Mouse</kbd> look (or drag) · <kbd>Click</kbd> inspect ornaments &amp; medallions<br />
+        <kbd>T</kbd> guided tour · <kbd>L</kbd> light mode · <kbd>F</kbd> fountain · <kbd>1–8</kbd> drone acts · <kbd>H</kbd> ask Lux · <kbd>M</kbd> mute<br />
+        VR: left stick walk · right stick turn · right grip teleport · trigger interact · left wrist deck
       </div>
     </div>
   </div>
+
   <div id="crosshair"></div>
   <div id="hud"></div>
+  <div id="hint"></div>
+
+  <div id="toolbar">
+    <button id="btn-tour" title="Cinematic Guided Tour (T)">Tour</button>
+    <button id="btn-lights" title="Cycle Centerpiece Illumination (L)">Lights: Warm</button>
+    <button id="btn-fountain" title="Jump to Fountain Courtyard (F)">Fountain</button>
+    <button id="btn-act" title="Next Drone Act (1–8)">Next Act</button>
+    <button id="btn-quality" title="Toggle Bloom &amp; Shadows">Quality: High</button>
+    <label class="tool-btn" for="mp3-input" title="Play your own local MP3 hymn recording">Load MP3</label>
+    <input id="mp3-input" type="file" accept="audio/*" />
+    <button id="btn-mute" title="Mute / Unmute Audio (M)">Mute</button>
+  </div>
+
   <div id="caption"></div>
   <button id="walk">WALK</button>
+
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

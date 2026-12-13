@@ -1,0 +1,4 @@
+{
+  "customHymn": null,
+  "note": "To use your own MP3 recording, place it in assets/hymn.mp3 and set customHymn to 'assets/hymn.mp3'."
+}
