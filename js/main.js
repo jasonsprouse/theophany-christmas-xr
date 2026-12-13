@@ -15,17 +15,26 @@ import { CathedralAudio } from './audio.js';
 import { DocentLux, GuidedTour } from './docent.js';
 import { XRControlRig } from './xrControls.js';
 
+const bootStart = performance.now();
 const params = new URLSearchParams(location.search);
 
-// ---------- Renderer, Environment Reflections & Desktop Bloom ----------
+// ---------- Renderer, Environment Reflections & Half-Res Desktop Bloom ----------
+let highQuality = params.get('quality') !== 'balanced';
+let userPinnedQuality = params.has('quality');
+
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const maxDpr = () => (highQuality ? 1.5 : 1.0);
+renderer.setPixelRatio(Math.min(devicePixelRatio, maxDpr()));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.96;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = highQuality;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// Static shadow caching: rendered once on boot and refreshed only while the oak doors swing!
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
+renderer.info.autoReset = false;
 renderer.xr.enabled = true;
 document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
@@ -44,14 +53,15 @@ scene.add(rig);
 rig.position.set(0, 0, 8.2);
 camera.position.y = 1.65;
 
-// Desktop post-processing pipeline (auto-bypassed in WebXR stereo for silky 72-90 fps!)
+// Desktop post-processing: half-resolution UnrealBloomPass (~4x faster than full-res bloom)
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.22, 0.42, 0.92);
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(Math.max(1, Math.floor(innerWidth / 2)), Math.max(1, Math.floor(innerHeight / 2))),
+  0.22, 0.42, 0.92
+);
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
-
-let highQuality = params.get('quality') !== 'balanced';
 
 // ---------- Build World Modules ----------
 const loader = new THREE.TextureLoader();
@@ -60,8 +70,9 @@ const interactables = [];
 const colliders = [];
 
 const audio = new CathedralAudio();
-const drones = new DroneShow(scene);
 const courtyard = buildCourtyard(scene, tex, { interactables, colliders });
+// Mount drones inside courtyard.group so zone culling skips them automatically behind closed doors
+const drones = new DroneShow(courtyard.group);
 const hall = buildHall(scene, loader, tex, {
   interactables,
   colliders,
@@ -74,6 +85,11 @@ const hall = buildHall(scene, loader, tex, {
   onDoorClose: () => {},
 });
 const trees = buildTrees(scene, camera, tex, { interactables, colliders });
+
+// Count total active PointLights once for telemetry verification
+let pointLightCount = 0;
+scene.traverse((o) => { if (o.isPointLight) pointLightCount++; });
+const startupMs = Math.round(performance.now() - bootStart);
 
 // Load line art into the drone show as Act 5
 const lineArtImg = new Image();
@@ -90,12 +106,16 @@ lineArtImg.src = 'assets/theophany-lineart.jpg';
 const captionEl = document.getElementById('caption');
 const hudEl = document.getElementById('hud');
 const hintEl = document.getElementById('hint');
+const perfEl = document.getElementById('perf');
 const crosshairEl = document.getElementById('crosshair');
 const toolbarEl = document.getElementById('toolbar');
 const btnTour = document.getElementById('btn-tour');
 const btnLights = document.getElementById('btn-lights');
 const btnQuality = document.getElementById('btn-quality');
 const btnMute = document.getElementById('btn-mute');
+
+let showPerf = params.get('perf') === '1';
+perfEl.classList.toggle('show', showPerf);
 
 const lux = new DocentLux(scene, camera, renderer, audio, captionEl);
 
@@ -182,6 +202,10 @@ const controls = new XRControlRig({
       btnMute.textContent = m ? 'Unmute' : 'Mute';
       btnMute.classList.toggle('active', m);
     },
+    togglePerf: () => {
+      showPerf = !showPerf;
+      perfEl.classList.toggle('show', showPerf);
+    },
     toggleTour: () => {
       if (tour.active) tour.stop();
       else tour.start();
@@ -212,29 +236,34 @@ const controls = new XRControlRig({
         lux.say(`Drone show act ${idx + 1}: ${act.name}.`);
       }
     },
-    nextAct: () => {
-      drones.nextAct();
-    },
+    nextAct: () => { drones.nextAct(); },
     relaunchDrones: () => {
       audio.ringBell(0.75, 0.22);
       drones.triggerLaunch(0);
     },
     onXRStart: () => {
       hall.setShadowsEnabled(false);
+      if (renderer.xr.setFoveation) renderer.xr.setFoveation(1);
       begin(false);
     },
     onXREnd: () => {
       hall.setShadowsEnabled(highQuality);
+      renderer.shadowMap.needsUpdate = true;
       lux.hideCaption();
     },
   },
 });
 
-function applyQuality(high) {
+function applyQuality(high, auto = false) {
   highQuality = high;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, maxDpr()));
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+  bloomPass.setSize(Math.max(1, Math.floor(innerWidth / 2)), Math.max(1, Math.floor(innerHeight / 2)));
   renderer.shadowMap.enabled = high;
   hall.setShadowsEnabled(high);
-  btnQuality.textContent = high ? 'Quality: High' : 'Quality: Balanced';
+  if (high) renderer.shadowMap.needsUpdate = true;
+  btnQuality.textContent = high ? 'Quality: High' : (auto ? 'Quality: Auto' : 'Quality: Balanced');
 }
 applyQuality(highQuality);
 
@@ -262,9 +291,7 @@ document.getElementById('enter').addEventListener('click', () => {
   begin(false);
   if (!controls.isTouch) controls.lockPointer();
 });
-document.getElementById('enter-tour').addEventListener('click', () => {
-  begin(true);
-});
+document.getElementById('enter-tour').addEventListener('click', () => { begin(true); });
 
 btnTour.addEventListener('click', () => {
   if (tour.active) tour.stop();
@@ -280,10 +307,11 @@ document.getElementById('btn-fountain').addEventListener('click', () => {
   controls.teleport(0, FOUNTAIN.z + 9.4, 0, 0.24);
   if (!drones.launched) drones.triggerLaunch(0);
 });
-document.getElementById('btn-act').addEventListener('click', () => {
-  drones.nextAct();
+document.getElementById('btn-act').addEventListener('click', () => { drones.nextAct(); });
+btnQuality.addEventListener('click', () => {
+  userPinnedQuality = true;
+  applyQuality(!highQuality, false);
 });
-btnQuality.addEventListener('click', () => applyQuality(!highQuality));
 btnMute.addEventListener('click', () => {
   const m = audio.toggleMute();
   btnMute.textContent = m ? 'Unmute' : 'Mute';
@@ -312,53 +340,71 @@ if (sp === 'fountain') {
   else drones.setAct(0, true);
 }
 if (params.get('tour') === '1') {
-  // Auto-start tour once user enters (or immediately if enter=1)
   if (params.get('enter') === '1') begin(true);
 } else if (params.get('enter') === '1') {
   begin(false);
 }
 
-// ---------- Main Animation Loop ----------
+// ---------- Main Zero-GC Animation Loop + Adaptive FPS Governor ----------
 const clock = new THREE.Clock();
 const headPos = new THREE.Vector3();
 const headQuat = new THREE.Quaternion();
 const headEuler = new THREE.Euler();
 const moodColA = new THREE.Color();
 const moodColB = new THREE.Color();
+const frameState = { audioEnergy: 0, playerPos: rig.position, hovered: null };
+
+let fpsFrames = 0;
+let fpsAccum = 0;
+let currentFps = 60;
+let lowFpsStrikes = 0;
+let govTimer = 0;
+let warmupTime = 0;
+let lastHudText = '';
+let lastHintText = '';
+let lastHintShown = false;
 
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.1);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 0.1);
   const t = clock.elapsedTime;
   const audioEnergy = audio.getEnergy();
 
   if (started) {
-    if (tour.active) {
-      tour.update(dt, rig, (y, p) => controls.setAngles(y, p));
-    }
+    if (tour.active) tour.update(dt, rig, (y, p) => controls.setAngles(y, p));
     controls.update(dt, tour.active);
   }
 
-  const frameState = {
-    audioEnergy,
-    playerPos: rig.position,
-    hovered: controls.hovered,
-  };
+  frameState.audioEnergy = audioEnergy;
+  frameState.playerPos = rig.position;
+  frameState.hovered = controls.hovered;
 
+  // Update hall first so doorOpenAmount is fresh for zone visibility culling
   for (const u of hall.updaters) u(dt, t, frameState);
-  for (const u of trees.updaters) u(dt, t, frameState);
-  for (const u of courtyard.updaters) u(dt, t, frameState);
-  drones.update(dt, t, audioEnergy);
 
-  // Sync courtyard fountain lighting & central jet pulse to active drone formation
-  const act = drones.currentAct;
-  if (act && act.fountain) {
-    moodColA.setHex(act.fountain[0]);
-    moodColB.setHex(act.fountain[1]);
-    const crescendo = drones.launched ? (0.4 + audioEnergy * 0.8) : 0;
-    courtyard.setMoodColors(moodColA, moodColB, crescendo);
+  // Zone visibility culling: skip entire outdoor courtyard + outdoor trees when behind closed doors!
+  const outdoorVisible = rig.position.z < DOOR.z + 2.5 || hall.getDoorOpenAmount() > 0.015;
+  courtyard.group.visible = outdoorVisible;
+  trees.outdoorGroup.visible = outdoorVisible;
+
+  // Cached static shadows: only refresh when oak doors are actively swinging
+  if (highQuality && !renderer.xr.isPresenting && hall.isDoorMoving()) {
+    renderer.shadowMap.needsUpdate = true;
   }
 
-  // Update Lux companion
+  for (const u of trees.updaters) u(dt, t, frameState);
+  if (outdoorVisible) {
+    for (const u of courtyard.updaters) u(dt, t, frameState);
+    drones.update(dt, t, audioEnergy);
+
+    const act = drones.currentAct;
+    if (act && act.fountain) {
+      moodColA.setHex(act.fountain[0]);
+      moodColB.setHex(act.fountain[1]);
+      courtyard.setMoodColors(moodColA, moodColB, drones.launched ? (0.4 + audioEnergy * 0.8) : 0);
+    }
+  }
+
   camera.getWorldPosition(headPos);
   const headYaw = renderer.xr.isPresenting
     ? headEuler.setFromQuaternion(renderer.xr.getCamera().getWorldQuaternion(headQuat), 'YXZ').y
@@ -366,44 +412,75 @@ renderer.setAnimationLoop(() => {
   lux.update(dt, t, headPos, headYaw, audioEnergy);
 
   if (started) {
-    // Auto station narration in free-roam
     if (!tour.active && !trees.isInspecting()) {
       const s = nearestStation(rig.position);
       if (s && !lux.visited.has(s)) lux.say(s);
     }
 
-    // Spatial acoustic crossfade between cathedral hall and winter courtyard
     const outside = THREE.MathUtils.clamp((DOOR.z - rig.position.z) / 7.5, 0, 1);
     const distFountain = Math.hypot(rig.position.x - FOUNTAIN.x, rig.position.z - FOUNTAIN.z);
     audio.updateSpatial(outside, hall.getDoorOpenAmount(), distFountain);
 
-    // Top-left status HUD
+    // Avoid redundant DOM writes every frame
+    let nextHud;
     if (trees.isInspecting()) {
-      hudEl.textContent = 'Inspecting Etched Crystal Ornament · Arrows to turn · Click or Esc to close';
+      nextHud = 'Inspecting Etched Crystal Ornament · Arrows to turn · Click or Esc to close';
     } else if (rig.position.z < DOOR.z + 0.5) {
-      hudEl.textContent = `Act ${drones.idx + 1}/${drones.actCount} · ${drones.currentName}`;
+      nextHud = `Act ${drones.idx + 1}/${drones.actCount} · ${drones.currentName}`;
     } else if (tour.active) {
-      hudEl.textContent = 'Guided Tour Active · Press W or Esc for Free Roam';
+      nextHud = 'Guided Tour Active · Press W or Esc for Free Roam';
     } else {
-      hudEl.textContent = `The Physics of Theophany · ${hall.getLightMode().name}`;
+      nextHud = `The Physics of Theophany · ${hall.getLightMode().name}`;
+    }
+    if (nextHud !== lastHudText) {
+      hudEl.textContent = nextHud;
+      lastHudText = nextHud;
     }
 
-    // Center hover hint pill
-    if (controls.hovered && !trees.isInspecting() && !tour.active) {
-      hintEl.textContent = `Click · ${controls.hovered.userData.title}`;
-      hintEl.classList.add('show');
-      crosshairEl.classList.add('hover');
-    } else {
-      hintEl.classList.remove('show');
-      crosshairEl.classList.remove('hover');
+    const shouldHint = !!(controls.hovered && !trees.isInspecting() && !tour.active);
+    if (shouldHint) {
+      const txt = `Click · ${controls.hovered.userData.title}`;
+      if (txt !== lastHintText) { hintEl.textContent = txt; lastHintText = txt; }
+    }
+    if (shouldHint !== lastHintShown) {
+      hintEl.classList.toggle('show', shouldHint);
+      crosshairEl.classList.toggle('hover', shouldHint);
+      lastHintShown = shouldHint;
     }
   }
 
-  // Render: desktop selective bloom when High quality, direct WebXR stereo when presenting
+  // Render: reset info once per frame so draw-call telemetry includes full scene + post passes
+  renderer.info.reset();
   if (renderer.xr.isPresenting || !highQuality) {
     renderer.render(scene, camera);
   } else {
     composer.render();
+  }
+
+  // Rolling FPS telemetry & Adaptive FPS Governor
+  fpsFrames++;
+  fpsAccum += rawDt;
+  warmupTime += rawDt;
+  govTimer += rawDt;
+  if (fpsAccum >= 0.35) {
+    currentFps = Math.round(fpsFrames / fpsAccum);
+    if (showPerf) {
+      const info = renderer.info.render;
+      const ms = (1000 / Math.max(1, currentFps)).toFixed(1);
+      const trisK = (info.triangles / 1000).toFixed(1);
+      perfEl.textContent = `${currentFps} FPS · ${ms}ms · ${info.calls} calls · ${trisK}k tris · ${pointLightCount} lights · ${highQuality ? 'High' : 'Balanced'} (init ${startupMs}ms)`;
+    }
+    fpsFrames = 0;
+    fpsAccum = 0;
+  }
+  if (highQuality && !userPinnedQuality && !renderer.xr.isPresenting && warmupTime > 3.5 && govTimer >= 2.5) {
+    govTimer = 0;
+    if (currentFps < 38) {
+      lowFpsStrikes++;
+      if (lowFpsStrikes >= 2) applyQuality(false, true);
+    } else {
+      lowFpsStrikes = 0;
+    }
   }
 });
 
@@ -412,7 +489,7 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
-  bloomPass.setSize(innerWidth, innerHeight);
+  bloomPass.setSize(Math.max(1, Math.floor(innerWidth / 2)), Math.max(1, Math.floor(innerHeight / 2)));
 });
 
 window.__EXHIBIT__ = {
@@ -420,4 +497,14 @@ window.__EXHIBIT__ = {
   setLightMode: (i) => { const m = hall.setLightMode(i); btnLights.textContent = `Lights: ${m.name.split(' ')[0]}`; },
   setAct: (i) => drones.setAct(i, true),
   startTour: () => tour.start(),
+  getStats: () => ({
+    fps: currentFps,
+    drawCalls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+    geometries: renderer.info.memory.geometries,
+    textures: renderer.info.memory.textures,
+    pointLights: pointLightCount,
+    startupMs,
+    quality: highQuality ? 'High' : 'Balanced',
+  }),
 };

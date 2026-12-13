@@ -34,6 +34,14 @@ export class XRControlRig {
     this._right = new THREE.Vector3();
     this._move = new THREE.Vector3();
     this._oldP = new THREE.Vector3();
+    this._headPos = new THREE.Vector3();
+    this._headQuat = new THREE.Quaternion();
+    this._headEuler = new THREE.Euler();
+    this._upAxis = new THREE.Vector3(0, 1, 0);
+    this._arcOrigin = new THREE.Vector3();
+    this._arcVel = new THREE.Vector3();
+    this._arcPt = new THREE.Vector3();
+    this._hoverFrame = 0;
     this._wristButtons = [];
 
     this._setupDesktopAndTouch();
@@ -57,6 +65,7 @@ export class XRControlRig {
       if (e.code === 'KeyL') this.actions.cycleLights();
       if (e.code === 'KeyF') this.actions.goFountain();
       if (e.code === 'KeyE') this.actions.goEntrance();
+      if (e.code === 'KeyP') this.actions.togglePerf && this.actions.togglePerf();
       if (e.code === 'Space' && this.rig.position.z < DOOR.z + 2) {
         e.preventDefault();
         this.actions.relaunchDrones();
@@ -342,9 +351,8 @@ export class XRControlRig {
   }
 
   _rotateRigAroundHead(angle) {
-    const head = new THREE.Vector3();
-    this.renderer.xr.getCamera().getWorldPosition(head);
-    this.rig.position.sub(head).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle).add(head);
+    this.renderer.xr.getCamera().getWorldPosition(this._headPos);
+    this.rig.position.sub(this._headPos).applyAxisAngle(this._upAxis, angle).add(this._headPos);
     this.rig.rotation.y += angle;
   }
 
@@ -361,14 +369,16 @@ export class XRControlRig {
       return;
     }
 
-    // Raycast hover detection on desktop
-    this.hovered = null;
+    // Raycast hover detection on desktop (every 2nd frame against compact ~16-object list)
     if (!this.renderer.xr.isPresenting && !tourActive && this.actions.isStarted()) {
-      this.raycaster.setFromCamera(this.pointerNDC, this.camera);
-      const hits = this.raycaster.intersectObjects(this.interactables, false);
-      if (hits.length && hits[0].distance < 7.5) {
-        this.hovered = hits[0].object;
+      this._hoverFrame = (this._hoverFrame + 1) & 1;
+      if (this._hoverFrame === 0) {
+        this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+        const hits = this.raycaster.intersectObjects(this.interactables, false);
+        this.hovered = (hits.length && hits[0].distance < 7.5) ? hits[0].object : null;
       }
+    } else {
+      this.hovered = null;
     }
 
     if (tourActive) return;
@@ -379,8 +389,8 @@ export class XRControlRig {
 
     if (this.renderer.xr.isPresenting) {
       const xrCam = this.renderer.xr.getCamera();
-      const e = new THREE.Euler().setFromQuaternion(xrCam.getWorldQuaternion(new THREE.Quaternion()), 'YXZ');
-      headYaw = e.y;
+      this._headEuler.setFromQuaternion(xrCam.getWorldQuaternion(this._headQuat), 'YXZ');
+      headYaw = this._headEuler.y;
       const session = this.renderer.xr.getSession();
       for (const src of session.inputSources) {
         const gp = src.gamepad; if (!gp) continue;
@@ -422,21 +432,24 @@ export class XRControlRig {
 
   _updateTeleportArc(ctrl) {
     this._tempMat.identity().extractRotation(ctrl.matrixWorld);
-    const origin = new THREE.Vector3().setFromMatrixPosition(ctrl.matrixWorld);
-    const vel = new THREE.Vector3(0, 0, -1).applyMatrix4(this._tempMat).multiplyScalar(9.5);
+    this._arcOrigin.setFromMatrixPosition(ctrl.matrixWorld);
+    this._arcVel.set(0, 0, -1).applyMatrix4(this._tempMat).multiplyScalar(9.5);
     const pos = this.teleportArc.geometry.attributes.position;
     let landed = false;
-    const p = origin.clone();
     for (let i = 0; i < pos.count; i++) {
       const t = i * 0.08;
-      p.set(origin.x + vel.x * t, origin.y + vel.y * t - 4.9 * t * t, origin.z + vel.z * t);
-      if (p.y <= 0.02 && !landed) {
-        p.y = 0.02;
+      this._arcPt.set(
+        this._arcOrigin.x + this._arcVel.x * t,
+        this._arcOrigin.y + this._arcVel.y * t - 4.9 * t * t,
+        this._arcOrigin.z + this._arcVel.z * t
+      );
+      if (this._arcPt.y <= 0.02 && !landed) {
+        this._arcPt.y = 0.02;
         landed = true;
-        this._teleportTarget.set(p.x, 0, p.z);
+        this._teleportTarget.set(this._arcPt.x, 0, this._arcPt.z);
         this._resolveCollision(this.rig.position, this._teleportTarget);
       }
-      pos.setXYZ(i, landed ? this._teleportTarget.x : p.x, landed ? 0.03 : p.y, landed ? this._teleportTarget.z : p.z);
+      pos.setXYZ(i, landed ? this._teleportTarget.x : this._arcPt.x, landed ? 0.03 : this._arcPt.y, landed ? this._teleportTarget.z : this._arcPt.z);
     }
     pos.needsUpdate = true;
     this.teleportArc.visible = true;

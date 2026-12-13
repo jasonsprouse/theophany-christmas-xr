@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Deterministic PRNG so procedural stone/wood/medallions look consistent and rich
 function mulberry32(seed) {
@@ -11,15 +12,58 @@ function mulberry32(seed) {
   };
 }
 
-export function makeCanvasTex(w, h, draw, { repeat = [1, 1], srgb = true, wrap = THREE.RepeatWrapping } = {}) {
+/**
+ * Safely merge an array of BufferGeometries (normalizing indexed/non-indexed & UV/normal sets)
+ * and dispose the intermediate clones so mergeGeometries never returns null.
+ */
+export function mergeStatic(geos) {
+  if (!geos || !geos.length) return new THREE.BufferGeometry();
+  const normalized = geos.map((src) => {
+    const g = src.index ? src.toNonIndexed() : src.clone();
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.uv) {
+      const count = g.attributes.position.count;
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    // Strip extra attributes (e.g. tangent/color) that might mismatch across primitives
+    for (const k of Object.keys(g.attributes)) {
+      if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+    }
+    src.dispose();
+    return g;
+  });
+  const merged = mergeGeometries(normalized, false);
+  for (const g of normalized) g.dispose();
+  return merged;
+}
+
+/** Fast ImageData pixel grain — ~15x faster than thousands of Canvas2D fillRect calls. */
+function applyPixelNoise(g, w, h, rand, amount, monochrome = false) {
+  const img = g.getImageData(0, 0, w, h);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (rand() - 0.5) * amount;
+    if (monochrome) {
+      const v = Math.min(255, Math.max(0, d[i] + n));
+      d[i] = d[i + 1] = d[i + 2] = v;
+    } else {
+      d[i] = Math.min(255, Math.max(0, d[i] + n));
+      d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + n * 0.94));
+      d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + n * 0.86));
+    }
+  }
+  g.putImageData(img, 0, 0);
+}
+
+export function makeCanvasTex(w, h, draw, { repeat = [1, 1], srgb = true, wrap = THREE.RepeatWrapping, anisotropy = 4 } = {}) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
+  draw(c.getContext('2d', { willReadFrequently: true }), w, h);
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = wrap;
   t.repeat.set(repeat[0], repeat[1]);
-  t.anisotropy = 8;
+  t.anisotropy = anisotropy;
   return t;
 }
 
@@ -59,14 +103,14 @@ export function textTexture(lines, {
 let _glowTex = null;
 export function glowSprite() {
   if (_glowTex) return _glowTex;
-  _glowTex = makeCanvasTex(128, 128, (g) => {
-    const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  _glowTex = makeCanvasTex(96, 96, (g) => {
+    const grd = g.createRadialGradient(48, 48, 0, 48, 48, 48);
     grd.addColorStop(0.0, 'rgba(255,255,255,1)');
-    grd.addColorStop(0.18, 'rgba(255,255,255,0.9)');
-    grd.addColorStop(0.45, 'rgba(255,255,255,0.32)');
+    grd.addColorStop(0.2, 'rgba(255,255,255,0.88)');
+    grd.addColorStop(0.48, 'rgba(255,255,255,0.28)');
     grd.addColorStop(1.0, 'rgba(255,255,255,0)');
-    g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
-  }, { wrap: THREE.ClampToEdgeWrapping });
+    g.fillStyle = grd; g.fillRect(0, 0, 96, 96);
+  }, { wrap: THREE.ClampToEdgeWrapping, anisotropy: 1 });
   return _glowTex;
 }
 
@@ -88,15 +132,28 @@ export function snowflakeSprite() {
       g.lineTo(32 + Math.cos(a) * 20, 32 + Math.sin(a) * 20);
       g.stroke();
     }
-  }, { wrap: THREE.ClampToEdgeWrapping });
+  }, { wrap: THREE.ClampToEdgeWrapping, anisotropy: 1 });
   return _snowTex;
+}
+
+function makeLanternPoolTex() {
+  // Soft warm golden light pool decal baked for courtyard pavers (replaces 6 PointLights!)
+  return makeCanvasTex(128, 128, (g) => {
+    const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grd.addColorStop(0.0, 'rgba(255,212,138,0.58)');
+    grd.addColorStop(0.35, 'rgba(255,192,108,0.26)');
+    grd.addColorStop(0.75, 'rgba(255,170,86,0.06)');
+    grd.addColorStop(1.0, 'rgba(255,170,86,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+  }, { wrap: THREE.ClampToEdgeWrapping, anisotropy: 1 });
 }
 
 function makeMasonrySet({ seed, base, rows, cols, mortarColor, roughBase, wetPatches = false, repeat = [1, 1] }) {
   const rand = mulberry32(seed);
   const W = 512, H = 512;
+  const BW = 256, BH = 256; // Half-res bump & roughness maps (4x less VRAM & faster load)
   const blocks = [];
-  const bh = H / rows, bw = W / cols;
+  const bh = 1 / rows, bw = 1 / cols;
   for (let r = 0; r < rows; r++) {
     const off = (r % 2) * bw * 0.5;
     for (let c = -1; c <= cols; c++) {
@@ -113,122 +170,110 @@ function makeMasonrySet({ seed, base, rows, cols, mortarColor, roughBase, wetPat
   const map = makeCanvasTex(W, H, (g) => {
     g.fillStyle = mortarColor; g.fillRect(0, 0, W, H);
     for (const b of blocks) {
+      const bx = b.x * W, by = b.y * H, bww = b.w * W, bhh = b.h * H;
       const r = Math.min(255, Math.max(0, base[0] + b.dv + b.warmth));
       const gr = Math.min(255, Math.max(0, base[1] + b.dv));
       const bl = Math.min(255, Math.max(0, base[2] + b.dv - b.warmth * 0.6));
-      const grad = g.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
+      const grad = g.createLinearGradient(bx, by, bx + bww, by + bhh);
       grad.addColorStop(0, `rgb(${r + 8},${gr + 7},${bl + 5})`);
       grad.addColorStop(1, `rgb(${r - 8},${gr - 8},${bl - 7})`);
       g.fillStyle = grad;
-      g.fillRect(b.x + 2.5, b.y + 2.5, b.w - 5, b.h - 5);
+      g.fillRect(bx + 2.5, by + 2.5, bww - 5, bhh - 5);
     }
-    // fine limestone grain + subtle stone veining
-    for (let i = 0; i < 11000; i++) {
-      const x = rand() * W, y = rand() * H;
-      const bright = rand() > 0.5 ? 255 : 20;
-      g.fillStyle = `rgba(${bright},${bright * 0.94},${bright * 0.85},${0.02 + rand() * 0.05})`;
-      g.fillRect(x, y, 1 + rand() * 2, 1 + rand() * 2);
-    }
-    for (let v = 0; v < 24; v++) {
+    for (let v = 0; v < 20; v++) {
       g.strokeStyle = `rgba(90,72,54,${0.05 + rand() * 0.06})`;
-      g.lineWidth = 1 + rand() * 1.5;
+      g.lineWidth = 1 + rand() * 1.4;
       g.beginPath();
       let x = rand() * W, y = rand() * H;
       g.moveTo(x, y);
-      for (let s = 0; s < 5; s++) { x += (rand() - 0.5) * 60; y += (rand() - 0.5) * 35; g.lineTo(x, y); }
+      for (let s = 0; s < 4; s++) { x += (rand() - 0.5) * 60; y += (rand() - 0.5) * 35; g.lineTo(x, y); }
       g.stroke();
     }
+    applyPixelNoise(g, W, H, rand, 18, false);
   }, { repeat, srgb: true });
 
-  const bumpMap = makeCanvasTex(W, H, (g) => {
-    g.fillStyle = '#181818'; g.fillRect(0, 0, W, H);
+  const bumpMap = makeCanvasTex(BW, BH, (g) => {
+    g.fillStyle = '#181818'; g.fillRect(0, 0, BW, BH);
     for (const b of blocks) {
+      const bx = b.x * BW, by = b.y * BH, bww = b.w * BW, bhh = b.h * BH;
       const val = Math.floor(170 + b.depth * 60);
       g.fillStyle = `rgb(${val},${val},${val})`;
-      g.fillRect(b.x + 3.5, b.y + 3.5, b.w - 7, b.h - 7);
-      // subtle beveled edge highlight
+      g.fillRect(bx + 2, by + 2, bww - 4, bhh - 4);
       g.strokeStyle = `rgb(${val - 45},${val - 45},${val - 45})`;
-      g.lineWidth = 2;
-      g.strokeRect(b.x + 3.5, b.y + 3.5, b.w - 7, b.h - 7);
+      g.lineWidth = 1.5;
+      g.strokeRect(bx + 2, by + 2, bww - 4, bhh - 4);
     }
-    for (let i = 0; i < 9000; i++) {
-      const c = Math.floor(rand() * 255);
-      g.fillStyle = `rgba(${c},${c},${c},0.08)`;
-      g.fillRect(rand() * W, rand() * H, 2, 2);
-    }
-  }, { repeat, srgb: false });
+    applyPixelNoise(g, BW, BH, rand, 24, true);
+  }, { repeat, srgb: false, anisotropy: 2 });
 
-  const roughnessMap = makeCanvasTex(W, H, (g) => {
-    g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, W, H);
+  const roughnessMap = makeCanvasTex(BW, BH, (g) => {
+    g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, BW, BH);
     for (const b of blocks) {
+      const bx = b.x * BW, by = b.y * BH, bww = b.w * BW, bhh = b.h * BH;
       const v = Math.floor(Math.min(1, Math.max(0.12, b.rough)) * 255);
       g.fillStyle = `rgb(${v},${v},${v})`;
-      g.fillRect(b.x + 3, b.y + 3, b.w - 6, b.h - 6);
+      g.fillRect(bx + 1.5, by + 1.5, bww - 3, bhh - 3);
     }
     if (wetPatches) {
       for (let p = 0; p < 14; p++) {
-        const px = rand() * W, py = rand() * H, pr = 35 + rand() * 85;
-        const grd = g.createRadialGradient(px, py, 2, px, py, pr);
+        const px = rand() * BW, py = rand() * BH, pr = 18 + rand() * 44;
+        const grd = g.createRadialGradient(px, py, 1, px, py, pr);
         grd.addColorStop(0, 'rgba(42,42,42,0.85)');
         grd.addColorStop(1, 'rgba(42,42,42,0)');
         g.fillStyle = grd; g.fillRect(px - pr, py - pr, pr * 2, pr * 2);
       }
     }
-  }, { repeat, srgb: false });
+  }, { repeat, srgb: false, anisotropy: 2 });
 
   return { map, bumpMap, roughnessMap };
 }
 
 function makeWoodSet(seed = 41) {
   const rand = mulberry32(seed);
-  const W = 512, H = 512;
+  const W = 256, H = 256;
   const map = makeCanvasTex(W, H, (g) => {
-    g.fillStyle = '#472512'; g.fillRect(0, 0, W, H);
     for (let y = 0; y < H; y++) {
-      const wave = Math.sin(y * 0.08) * 14 + Math.sin(y * 0.23) * 6;
-      const r = 74 + wave * 0.9, gr = 38 + wave * 0.5, b = 18 + wave * 0.25;
-      g.fillStyle = `rgb(${r},${gr},${b})`;
+      const wave = Math.sin(y * 0.16) * 14 + Math.sin(y * 0.46) * 6;
+      g.fillStyle = `rgb(${74 + wave * 0.9},${38 + wave * 0.5},${18 + wave * 0.25})`;
       g.fillRect(0, y, W, 1);
     }
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 64; i++) {
       g.strokeStyle = `rgba(28,12,4,${0.12 + rand() * 0.2})`;
-      g.lineWidth = 1 + rand() * 2;
+      g.lineWidth = 1 + rand() * 1.5;
       g.beginPath();
       const y0 = rand() * H;
       g.moveTo(0, y0);
-      g.bezierCurveTo(W * 0.33, y0 + (rand() - 0.5) * 18, W * 0.66, y0 + (rand() - 0.5) * 18, W, y0);
+      g.bezierCurveTo(W * 0.33, y0 + (rand() - 0.5) * 14, W * 0.66, y0 + (rand() - 0.5) * 14, W, y0);
       g.stroke();
     }
   }, { repeat: [3, 1], srgb: true });
 
   const bumpMap = makeCanvasTex(W, H, (g) => {
-    g.fillStyle = '#808080'; g.fillRect(0, 0, W, H);
     for (let y = 0; y < H; y += 2) {
-      const v = Math.floor(128 + Math.sin(y * 0.17) * 35 + (rand() - 0.5) * 20);
+      const v = Math.floor(128 + Math.sin(y * 0.34) * 35 + (rand() - 0.5) * 18);
       g.fillStyle = `rgb(${v},${v},${v})`;
       g.fillRect(0, y, W, 2);
     }
-  }, { repeat: [3, 1], srgb: false });
+  }, { repeat: [3, 1], srgb: false, anisotropy: 2 });
 
   return { map, bumpMap };
 }
 
 function makeOakDoorSet(seed = 77) {
   const rand = mulberry32(seed);
-  const W = 512, H = 512;
-  const planks = 6;
-  const pw = W / planks;
+  const W = 256, H = 256;
+  const planks = 6, pw = W / planks;
   const map = makeCanvasTex(W, H, (g) => {
     g.fillStyle = '#231309'; g.fillRect(0, 0, W, H);
     for (let p = 0; p < planks; p++) {
       const tone = (rand() - 0.5) * 16;
       g.fillStyle = `rgb(${56 + tone},${33 + tone * 0.6},${17 + tone * 0.3})`;
-      g.fillRect(p * pw + 2, 0, pw - 4, H);
-      for (let i = 0; i < 36; i++) {
-        g.strokeStyle = `rgba(18,8,3,${0.15 + rand() * 0.25})`;
+      g.fillRect(p * pw + 1.5, 0, pw - 3, H);
+      for (let i = 0; i < 20; i++) {
+        g.strokeStyle = `rgba(18,8,3,${0.15 + rand() * 0.22})`;
         g.beginPath();
-        const x = p * pw + 4 + rand() * (pw - 8);
-        g.moveTo(x, 0); g.lineTo(x + (rand() - 0.5) * 6, H); g.stroke();
+        const x = p * pw + 3 + rand() * (pw - 6);
+        g.moveTo(x, 0); g.lineTo(x + (rand() - 0.5) * 4, H); g.stroke();
       }
     }
   }, { srgb: true });
@@ -236,25 +281,18 @@ function makeOakDoorSet(seed = 77) {
   const bumpMap = makeCanvasTex(W, H, (g) => {
     g.fillStyle = '#181818'; g.fillRect(0, 0, W, H);
     for (let p = 0; p < planks; p++) {
-      g.fillStyle = '#c8c8c8';
-      g.fillRect(p * pw + 3, 0, pw - 6, H);
+      g.fillStyle = '#c8c8c8'; g.fillRect(p * pw + 2, 0, pw - 4, H);
     }
-    for (let i = 0; i < 4000; i++) {
-      const v = Math.floor(100 + rand() * 120);
-      g.fillStyle = `rgba(${v},${v},${v},0.16)`;
-      g.fillRect(rand() * W, rand() * H, 1.5, 16);
-    }
-  }, { srgb: false });
+    applyPixelNoise(g, W, H, rand, 32, true);
+  }, { srgb: false, anisotropy: 2 });
 
   return { map, bumpMap };
 }
 
 function makeFiligreeLatticeSet() {
-  // Matches exhibit-concept.jpg: luminous warm-white backlit alabaster behind delicate bronze latticework
   const W = 256, H = 1024;
   const drawPattern = (g, bg, stroke, accent) => {
     g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    // warm center glow gradient on alabaster
     if (bg === '#fff7e6') {
       const grd = g.createLinearGradient(0, 0, W, 0);
       grd.addColorStop(0, '#ead8b8');
@@ -268,31 +306,25 @@ function makeFiligreeLatticeSet() {
     const step = 128;
     for (let y = 0; y < H; y += step) {
       const cy = y + step / 2;
-      // outer diamond
       g.lineWidth = 4;
       g.beginPath();
       g.moveTo(W / 2, y + 8); g.lineTo(W - 22, cy); g.lineTo(W / 2, y + step - 8); g.lineTo(22, cy);
       g.closePath(); g.stroke();
-      // inner concentric diamond
       g.lineWidth = 2.5;
       g.beginPath();
       g.moveTo(W / 2, y + 26); g.lineTo(W - 44, cy); g.lineTo(W / 2, y + step - 26); g.lineTo(44, cy);
       g.closePath(); g.stroke();
-      // crossing arcs (quatrefoil)
       g.beginPath(); g.arc(W / 2, cy, 24, 0, Math.PI * 2); g.stroke();
       g.beginPath(); g.arc(W / 2, cy, 10, 0, Math.PI * 2); g.stroke();
-      // cardinal filigree spokes
       g.beginPath();
       g.moveTo(22, cy); g.lineTo(W - 22, cy);
       g.moveTo(W / 2, y + 8); g.lineTo(W / 2, y + step - 8);
       g.stroke();
-      // corner scrollwork dots
       g.fillStyle = accent;
       for (const [dx, dy] of [[30, y + 18], [W - 30, y + 18], [30, y + step - 18], [W - 30, y + step - 18]]) {
         g.beginPath(); g.arc(dx, dy, 4.5, 0, Math.PI * 2); g.fill();
       }
     }
-    // outer border frame
     g.strokeStyle = accent; g.lineWidth = 10;
     g.strokeRect(10, 4, W - 20, H - 8);
     g.lineWidth = 3;
@@ -301,7 +333,7 @@ function makeFiligreeLatticeSet() {
 
   const map = makeCanvasTex(W, H, (g) => drawPattern(g, '#fff7e6', '#6b4c24', '#4a3214'), { srgb: true });
   const emissiveMap = makeCanvasTex(W, H, (g) => drawPattern(g, '#ffe9c2', '#1a1106', '#0c0803'), { srgb: true });
-  const bumpMap = makeCanvasTex(W, H, (g) => drawPattern(g, '#505050', '#e0e0e0', '#ffffff'), { srgb: false });
+  const bumpMap = makeCanvasTex(W, H, (g) => drawPattern(g, '#505050', '#e0e0e0', '#ffffff'), { srgb: false, anisotropy: 2 });
   return { map, emissiveMap, bumpMap };
 }
 
@@ -329,27 +361,23 @@ function drawMedallionIcon(g, icon, cx, cy, r) {
       g.lineTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8); g.stroke();
     }
   } else if (icon === 'arcs') {
-    for (let i = -2; i <= 2; i++) {
-      g.beginPath(); g.arc(i * 12, 0, r * 0.55, -0.9, 0.9); g.stroke();
-    }
+    for (let i = -2; i <= 2; i++) { g.beginPath(); g.arc(i * 9, 0, r * 0.55, -0.9, 0.9); g.stroke(); }
   } else if (icon === 'waves') {
     for (let row = -1; row <= 1; row++) {
       g.beginPath();
-      for (let x = -r * 0.7; x <= r * 0.7; x += 6) {
-        const y = row * 24 + Math.sin(x * 0.08) * 10;
+      for (let x = -r * 0.7; x <= r * 0.7; x += 5) {
+        const y = row * 18 + Math.sin(x * 0.1) * 7;
         x === -r * 0.7 ? g.moveTo(x, y) : g.lineTo(x, y);
       }
       g.stroke();
     }
   } else if (icon === 'pillars') {
-    for (const x of [-42, -15, 15, 42]) {
-      g.strokeRect(x - 6, -44, 12, 88);
-    }
-    g.beginPath(); g.moveTo(-58, -48); g.lineTo(58, -48); g.moveTo(-58, 48); g.lineTo(58, 48); g.stroke();
+    for (const x of [-30, -10, 10, 30]) g.strokeRect(x - 4, -32, 8, 64);
+    g.beginPath(); g.moveTo(-42, -36); g.lineTo(42, -36); g.moveTo(-42, 36); g.lineTo(42, 36); g.stroke();
   } else if (icon === 'cross') {
     for (let k = 0; k < 4; k++) {
       g.save(); g.rotate((k * Math.PI) / 2);
-      g.beginPath(); g.moveTo(-8, 0); g.lineTo(-26, -62); g.lineTo(26, -62); g.lineTo(8, 0); g.closePath(); g.stroke();
+      g.beginPath(); g.moveTo(-6, 0); g.lineTo(-19, -45); g.lineTo(19, -45); g.lineTo(6, 0); g.closePath(); g.stroke();
       g.restore();
     }
   } else if (icon === 'star') {
@@ -361,30 +389,30 @@ function drawMedallionIcon(g, icon, cx, cy, r) {
     }
     g.closePath(); g.stroke();
   } else if (icon === 'harp') {
-    g.beginPath(); g.moveTo(-36, 48); g.lineTo(-36, -48); g.quadraticCurveTo(22, -55, 38, -22); g.lineTo(14, 48); g.closePath(); g.stroke();
-    for (let s = -22; s <= 18; s += 10) { g.beginPath(); g.moveTo(s, -34); g.lineTo(s - 4, 44); g.stroke(); }
+    g.beginPath(); g.moveTo(-26, 35); g.lineTo(-26, -35); g.quadraticCurveTo(16, -40, 28, -16); g.lineTo(10, 35); g.closePath(); g.stroke();
+    for (let s = -16; s <= 14; s += 7.5) { g.beginPath(); g.moveTo(s, -25); g.lineTo(s - 3, 32); g.stroke(); }
   } else if (icon === 'diamond') {
-    g.beginPath(); g.moveTo(0, -68); g.lineTo(48, 0); g.lineTo(0, 68); g.lineTo(-48, 0); g.closePath(); g.stroke();
-    g.beginPath(); g.moveTo(-26, -10); g.lineTo(-26, 10); g.moveTo(-18, -10); g.lineTo(-18, 10);
-    g.moveTo(18, -10); g.lineTo(18, 10); g.moveTo(26, -10); g.lineTo(26, 10); g.stroke();
+    g.beginPath(); g.moveTo(0, -50); g.lineTo(35, 0); g.lineTo(0, 50); g.lineTo(-35, 0); g.closePath(); g.stroke();
+    g.beginPath(); g.moveTo(-19, -8); g.lineTo(-19, 8); g.moveTo(-13, -8); g.lineTo(-13, 8);
+    g.moveTo(13, -8); g.lineTo(13, 8); g.moveTo(19, -8); g.lineTo(19, 8); g.stroke();
   } else if (icon === '1111') {
-    g.font = 'bold 48px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold 34px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('11:11', 0, 2);
   } else {
     g.beginPath(); g.arc(0, 0, r * 0.62, 0, Math.PI * 2); g.stroke();
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      g.beginPath(); g.arc(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, 7, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, 5, 0, Math.PI * 2); g.stroke();
     }
   }
   g.restore();
 }
 
 function makeMedallionTextures(item) {
-  const S = 256;
+  const S = 192; // Crisp at 0.34m radius with ~44% less VRAM than 256px
   const drawCoin = (g, isBump) => {
     const cx = S / 2, cy = S / 2;
-    const grd = g.createRadialGradient(cx - 24, cy - 24, 10, cx, cy, 124);
+    const grd = g.createRadialGradient(cx - 18, cy - 18, 8, cx, cy, 92);
     if (isBump) {
       grd.addColorStop(0, '#969696'); grd.addColorStop(0.85, '#686868'); grd.addColorStop(1, '#303030');
     } else {
@@ -393,26 +421,24 @@ function makeMedallionTextures(item) {
     g.fillStyle = grd; g.fillRect(0, 0, S, S);
     g.strokeStyle = isBump ? '#f5f5f5' : '#f4d998';
     g.fillStyle = isBump ? '#f5f5f5' : '#f4d998';
-    g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, 114, 0, Math.PI * 2); g.stroke();
-    g.lineWidth = 2.5; g.beginPath(); g.arc(cx, cy, 102, 0, Math.PI * 2); g.stroke();
-    // rim beading
-    for (let i = 0; i < 32; i++) {
-      const a = (i / 32) * Math.PI * 2;
-      g.beginPath(); g.arc(cx + Math.cos(a) * 108, cy + Math.sin(a) * 108, 2.2, 0, Math.PI * 2); g.fill();
+    g.lineWidth = 4.5; g.beginPath(); g.arc(cx, cy, 85, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, 76, 0, Math.PI * 2); g.stroke();
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2;
+      g.beginPath(); g.arc(cx + Math.cos(a) * 80, cy + Math.sin(a) * 80, 1.8, 0, Math.PI * 2); g.fill();
     }
-    g.lineWidth = 4;
-    drawMedallionIcon(g, item.icon, cx, cy - 6, 82);
-    g.font = 'bold 20px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(item.numeral, cx, cy + 78);
+    g.lineWidth = 3;
+    drawMedallionIcon(g, item.icon, cx, cy - 4, 60);
+    g.font = 'bold 16px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(item.numeral, cx, cy + 58);
   };
   return {
     map: makeCanvasTex(S, S, (g) => drawCoin(g, false), { wrap: THREE.ClampToEdgeWrapping }),
-    bumpMap: makeCanvasTex(S, S, (g) => drawCoin(g, true), { srgb: false, wrap: THREE.ClampToEdgeWrapping }),
+    bumpMap: makeCanvasTex(S, S, (g) => drawCoin(g, true), { srgb: false, wrap: THREE.ClampToEdgeWrapping, anisotropy: 2 }),
   };
 }
 
 function makeOrnamentEtchingOverlay() {
-  // Fine etched bottom typography matching ornaments-photo.jpg
   return makeCanvasTex(512, 512, (g) => {
     g.clearRect(0, 0, 512, 512);
     g.fillStyle = 'rgba(245, 252, 255, 0.92)';
@@ -424,10 +450,72 @@ function makeOrnamentEtchingOverlay() {
   }, { wrap: THREE.ClampToEdgeWrapping });
 }
 
+function createOrnamentCompositeTexture() {
+  // Single pre-composited texture for all 188 instanced hanging tree ornaments:
+  // diamond edge outline + white line art + bottom inscription (replaces 4 separate child meshes!)
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+
+  const drawBase = (artImg) => {
+    g.clearRect(0, 0, 512, 512);
+    // Crisp beveled diamond border rim
+    g.strokeStyle = 'rgba(240, 250, 255, 0.9)';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(256, 12); g.lineTo(492, 256); g.lineTo(256, 500); g.lineTo(20, 256);
+    g.closePath(); g.stroke();
+    g.strokeStyle = 'rgba(220, 240, 255, 0.52)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(256, 26); g.lineTo(476, 256); g.lineTo(256, 486); g.lineTo(36, 256);
+    g.closePath(); g.stroke();
+
+    // Convert black-background line art to pure white with luminance alpha so glass stays crystal clear
+    if (artImg) {
+      const tmp = document.createElement('canvas');
+      tmp.width = 300; tmp.height = 300;
+      const tg = tmp.getContext('2d', { willReadFrequently: true });
+      tg.drawImage(artImg, 0, 0, 300, 300);
+      const id = tg.getImageData(0, 0, 300, 300);
+      const d = id.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = d[i];
+        const a = lum > 28 ? Math.min(255, Math.floor((lum - 28) * 1.35)) : 0;
+        d[i] = 246; d[i + 1] = 252; d[i + 2] = 255; d[i + 3] = a;
+      }
+      tg.putImageData(id, 0, 0);
+      g.drawImage(tmp, 106, 98);
+    }
+
+    // Fine bottom inscription matching ornaments-photo.jpg
+    g.fillStyle = 'rgba(245, 252, 255, 0.95)';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '600 16px Georgia, serif';
+    g.fillText('THE PHYSICS OF THEOPHANY', 256, 412);
+    g.font = '500 12px Georgia, serif';
+    g.fillText('MIRACLES OF THE HOLY SPIRIT', 256, 432);
+  };
+
+  drawBase(null);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return {
+    texture: tex,
+    setArtImage(img) {
+      drawBase(img);
+      tex.needsUpdate = true;
+    },
+  };
+}
+
 export function createTextures(loader) {
+  const composite = createOrnamentCompositeTexture();
   const artTex = loader.load('assets/theophany-lineart.jpg', (t) => {
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
+    t.anisotropy = 4;
+    if (t.image) composite.setArtImage(t.image);
   });
 
   const wallStone = makeMasonrySet({
@@ -456,6 +544,7 @@ export function createTextures(loader) {
   const lattice = makeFiligreeLatticeSet();
   const medallions = MEDALLION_LORE.map((item) => ({ ...item, ...makeMedallionTextures(item) }));
   const ornamentLabel = makeOrnamentEtchingOverlay();
+  const lanternPool = makeLanternPoolTex();
 
   return {
     artTex,
@@ -469,5 +558,7 @@ export function createTextures(loader) {
     lattice,
     medallions,
     ornamentLabel,
+    ornamentComposite: composite.texture,
+    lanternPool,
   };
 }

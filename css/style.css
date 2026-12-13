@@ -244,6 +244,28 @@ kbd {
   opacity: 1;
 }
 
+/* Optional Live Performance Telemetry Pill ([P] or ?perf=1) */
+#perf {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  padding: 6px 11px;
+  background: rgba(8, 10, 14, 0.78);
+  border: 1px solid rgba(120, 198, 255, 0.4);
+  border-radius: 4px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+  color: #bce4ff;
+  letter-spacing: 0.4px;
+  display: none;
+  z-index: 11;
+  pointer-events: none;
+}
+
+#perf.show {
+  display: block;
+}
+
 #crosshair {
   position: fixed;
   left: 50%;

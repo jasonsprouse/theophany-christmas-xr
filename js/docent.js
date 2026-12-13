@@ -39,9 +39,9 @@ export class DocentLux {
       blending: THREE.AdditiveBlending, depthWrite: false,
     }));
     aura.scale.setScalar(0.42);
-    this.light = new THREE.PointLight(0xfff0cc, 2.2, 4.5);
-    this.group.add(this.core, this.haloA, this.haloB, aura, this.light);
+    this.group.add(this.core, this.haloA, this.haloB, aura);
     this.group.position.set(-1.3, 1.85, 5.8);
+    this._target = new THREE.Vector3();
     scene.add(this.group);
 
     // In-headset floating caption bar for WebXR
@@ -131,12 +131,12 @@ export class DocentLux {
   }
 
   update(dt, t, headPos, headYaw, audioEnergy = 0) {
-    const target = new THREE.Vector3(
+    this._target.set(
       headPos.x - Math.sin(headYaw) * 1.95 - Math.cos(headYaw) * 1.25,
       headPos.y + 0.24 + Math.sin(t * 1.45) * 0.06,
       headPos.z - Math.cos(headYaw) * 1.95 + Math.sin(headYaw) * 1.25
     );
-    this.group.position.lerp(target, 1 - Math.exp(-dt * 1.8));
+    this.group.position.lerp(this._target, 1 - Math.exp(-dt * 1.8));
     this.haloA.rotation.y = t * 1.1;
     this.haloA.rotation.x = Math.sin(t * 0.5) * 0.4;
     this.haloB.rotation.z = -t * 0.85;
