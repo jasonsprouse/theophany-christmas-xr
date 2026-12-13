@@ -2,7 +2,7 @@
 # Usage:  powershell -ExecutionPolicy Bypass -File serve.ps1   then open http://localhost:8090
 param([int]$Port = 8090)
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$types = @{ '.html'='text/html; charset=utf-8'; '.js'='text/javascript; charset=utf-8'; '.css'='text/css'; '.jpg'='image/jpeg'; '.png'='image/png'; '.mp3'='audio/mpeg'; '.json'='application/json'; '.ico'='image/x-icon' }
+$types = @{ '.html'='text/html; charset=utf-8'; '.js'='text/javascript; charset=utf-8'; '.css'='text/css'; '.jpg'='image/jpeg'; '.png'='image/png'; '.mp3'='audio/mpeg'; '.wav'='audio/wav'; '.ogg'='audio/ogg'; '.json'='application/json'; '.ico'='image/x-icon' }
 $listener = [System.Net.HttpListener]::new()
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Start()

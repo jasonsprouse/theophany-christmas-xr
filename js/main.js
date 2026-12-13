@@ -182,15 +182,15 @@ const controls = new XRControlRig({
         trees.setInspecting(true);
         lux.say('ornament');
       } else if (d.kind === 'medallion') {
-        lux.say(d.text);
+        lux.say(d.text, { clipKey: `medallion_${d.index}` });
       } else if (d.kind === 'centerpiece') {
         const m = hall.cycleLightMode();
         btnLights.textContent = `Lights: ${m.name.split(' ')[0]}`;
-        lux.say(`Illumination shifted to ${m.name}.`);
+        lux.say(`light_${m.id}`);
       } else if (d.kind === 'bench') {
         controls.sitAtBench(d.seatPos, d.lookYaw, d.lookPitch);
         if (!drones.launched) drones.triggerLaunch(0);
-        lux.say('Seated at the courtyard fountain. Enjoy the drone show overhead, or press W to stand up.');
+        lux.say('bench');
       }
     },
     askLux: () => {

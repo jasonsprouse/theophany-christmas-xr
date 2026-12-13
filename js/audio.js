@@ -101,6 +101,17 @@ export class CathedralAudio {
     this._customGain.gain.value = 0.0;
     this._customGain.connect(this.hallFilter);
 
+    // Studio Docent Vocal Bus: crisp dry narration + subtle cathedral stone reverb tail
+    this.docentBus = ctx.createGain();
+    this.docentBus.gain.value = 1.0;
+    const docentDry = ctx.createGain(); docentDry.gain.value = 0.94;
+    const docentWet = ctx.createGain(); docentWet.gain.value = 0.14;
+    this.docentBus.connect(docentDry).connect(this.master);
+    this.docentBus.connect(this.reverb);
+    this.reverb.connect(docentWet).connect(this.master);
+    this._docentSource = null;
+    this._docentCache = new Map();
+
     // Build outdoor fountain water + winter wind procedural layers (silent indoors)
     this._setupCourtyardAmbience();
 
@@ -251,6 +262,48 @@ export class CathedralAudio {
 
     // Crisp winter breeze outside
     this.windGain.gain.setTargetAtTime(outsideFactor * 0.16 * this._duck, t, 0.45);
+  }
+
+  /** Play a pre-recorded studio docent clip through Web Audio (reliable in WebXR + subtle cathedral reverb). */
+  async playDocentClip(url, onEnd) {
+    if (!this.ctx || this.muted) return false;
+    try {
+      this.stopDocentClip();
+      if (this.ctx.state === 'suspended') await this.ctx.resume();
+      let buf = this._docentCache.get(url);
+      if (!buf) {
+        const res = await fetch(url);
+        if (!res.ok) return false;
+        const arr = await res.arrayBuffer();
+        buf = await this.ctx.decodeAudioData(arr);
+        this._docentCache.set(url, buf);
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(this.docentBus);
+      this._docentSource = src;
+      this.duck(true);
+      src.onended = () => {
+        if (this._docentSource === src) {
+          this._docentSource = null;
+          this.duck(false);
+          onEnd && onEnd();
+        }
+      };
+      src.start();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  stopDocentClip() {
+    if (this._docentSource) {
+      const s = this._docentSource;
+      this._docentSource = null;
+      try { s.onended = null; s.stop(); s.disconnect(); } catch (_) {}
+      this.duck(false);
+    }
   }
 
   duck(on) {

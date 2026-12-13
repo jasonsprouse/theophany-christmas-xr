@@ -8,6 +8,10 @@ export const SCRIPT = {
   ornament: "Here is the beveled crystal ornament up close. Move the arrow keys or drag to turn it, and click anywhere or press Escape to return it to the tree.",
   door: "The great oak doors open onto the winter courtyard. Step outside into the snowfall and look skyward as the drone show lifts off above the fountain.",
   fountain: "Welcome to the fountain courtyard. Sixteen hundred drones are dancing overhead while the illuminated fountain mirrors each act's palette. Click a stone bench to sit back and enjoy the show, or press 1 through 8 to jump to any formation.",
+  bench: "Seated at the courtyard fountain. Enjoy the drone show overhead, or press W to stand up.",
+  light_warm: "Illumination shifted to Cathedral Warm.",
+  light_prism: "Illumination shifted to Prismatic Crystal.",
+  light_resonance: "Illumination shifted to 11:11 Resonance.",
 };
 
 export class DocentLux {
@@ -18,6 +22,13 @@ export class DocentLux {
     this.visited = new Set();
     this.voice = null;
     this._timer = null;
+    this._clipManifest = {};
+
+    // Load pre-recorded Gemini TTS vocal manifest if clips are installed (zero 404 errors)
+    fetch('assets/docent/manifest.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((m) => { if (m && m.clips) this._clipManifest = m.clips; })
+      .catch(() => {});
 
     // Visual companion: refined glowing lantern-orb with twin golden/sapphire rings
     this.group = new THREE.Group();
@@ -92,8 +103,9 @@ export class DocentLux {
     this.capTex.needsUpdate = true;
   }
 
-  say(keyOrText, { markKey = null } = {}) {
+  say(keyOrText, { markKey = null, clipKey = null } = {}) {
     const text = SCRIPT[keyOrText] || keyOrText;
+    const resolvedClipKey = clipKey || (SCRIPT[keyOrText] ? keyOrText : null);
     if (markKey) this.visited.add(markKey);
     else if (SCRIPT[keyOrText]) this.visited.add(keyOrText);
 
@@ -103,12 +115,33 @@ export class DocentLux {
     this.capPanel.visible = this.renderer.xr.isPresenting;
 
     clearTimeout(this._timer);
+    if ('speechSynthesis' in window) {
+      try { speechSynthesis.cancel(); } catch (_) {}
+    }
+    this.audio.stopDocentClip && this.audio.stopDocentClip();
+
     const hide = () => {
       this.captionEl.classList.remove('show');
       this.capPanel.visible = false;
       this.audio.duck(false);
     };
 
+    const clipUrl = resolvedClipKey ? this._clipManifest[resolvedClipKey] : null;
+    if (clipUrl && this.audio.playDocentClip && !this.audio.muted) {
+      this.audio.playDocentClip(clipUrl, () => {
+        this._timer = setTimeout(hide, 1400);
+      }).then((played) => {
+        if (!played) this._speakFallback(text, hide);
+      });
+      this._timer = setTimeout(hide, 6000 + text.length * 75);
+      return;
+    }
+
+    this._speakFallback(text, hide);
+    this._timer = setTimeout(hide, 4200 + text.length * 65);
+  }
+
+  _speakFallback(text, hide) {
     if ('speechSynthesis' in window && !this.audio.muted) {
       try {
         speechSynthesis.cancel();
@@ -121,7 +154,6 @@ export class DocentLux {
         speechSynthesis.speak(u);
       } catch (_) { /* ignore synth errors */ }
     }
-    this._timer = setTimeout(hide, 4200 + text.length * 65);
   }
 
   hideCaption() {
