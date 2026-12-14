@@ -46,6 +46,8 @@ export class CathedralAudio {
     this.beat = 0.66;
     this._outside = 0;
     this._duck = 1;
+    this._duckAmb = 1;
+    this._duckTc = 0.3;
     this._energy = 0;
     this._customEl = null;
     this._synthGain = null;
@@ -70,7 +72,12 @@ export class CathedralAudio {
     this.analyser.smoothingTimeConstant = 0.84;
     this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
 
-    this.master.connect(this.analyser);
+    // Glue compressor: chant + water + wind + voice + drone show share one gentle dynamics stage (no clipping, no pumping)
+    this.comp = ctx.createDynamicsCompressor();
+    this.comp.threshold.value = -16; this.comp.knee.value = 14; this.comp.ratio.value = 3.2;
+    this.comp.attack.value = 0.012; this.comp.release.value = 0.28;
+    this.master.connect(this.comp);
+    this.comp.connect(this.analyser);
     this.analyser.connect(ctx.destination);
     this.master.gain.linearRampToValueAtTime(0.92, ctx.currentTime + 3.2);
 
@@ -85,7 +92,7 @@ export class CathedralAudio {
     // Cathedral stereo reverb
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this._makeImpulse(6.8, 2.35);
-    const wet = ctx.createGain(); wet.gain.value = 0.78;
+    const wet = ctx.createGain(); wet.gain.value = 0.78; this.hallWet = wet;
     const dry = ctx.createGain(); dry.gain.value = 0.32;
     this.choirBus = ctx.createGain();
     this.choirBus.connect(dry).connect(this.hallFilter);
@@ -103,12 +110,19 @@ export class CathedralAudio {
 
     // Studio Docent Vocal Bus: crisp dry narration + subtle cathedral stone reverb tail
     this.docentBus = ctx.createGain();
-    this.docentBus.gain.value = 1.0;
+    this.docentBus.gain.value = 0.55;
+    // Short stone-room / open-air reverb shared by narration, chimes and the drone swarm (the 6.8 s cathedral
+    // reverb is for the chant only, so its tail never leaks unfiltered into the courtyard mix).
+    this.roomReverb = ctx.createConvolver();
+    this.roomReverb.buffer = this._makeImpulse(1.9, 3.2);
+    const roomWet = ctx.createGain(); roomWet.gain.value = 0.55;
+    this.roomReverb.connect(roomWet).connect(this.master);
+    this.docentSend = ctx.createGain(); this.docentSend.gain.value = 0.26;
     const docentDry = ctx.createGain(); docentDry.gain.value = 0.94;
-    const docentWet = ctx.createGain(); docentWet.gain.value = 0.14;
+
     this.docentBus.connect(docentDry).connect(this.master);
-    this.docentBus.connect(this.reverb);
-    this.reverb.connect(docentWet).connect(this.master);
+    this.docentBus.connect(this.docentSend).connect(this.roomReverb);
+
     this._docentSource = null;
     this._docentCache = new Map();
 
@@ -227,7 +241,10 @@ export class CathedralAudio {
     waterHigh.type = 'highpass'; waterHigh.frequency.value = 420;
     this.fountainGain = ctx.createGain();
     this.fountainGain.gain.value = 0.0;
-    waterSrc.connect(waterBP).connect(waterHigh).connect(this.fountainGain).connect(this.master);
+    // distance-aware air absorption (far = duller) and stereo placement toward the basin
+    this.waterAir = ctx.createBiquadFilter(); this.waterAir.type = 'lowpass'; this.waterAir.frequency.value = 2200;
+    this.fountainPan = ctx.createStereoPanner();
+    waterSrc.connect(waterBP).connect(waterHigh).connect(this.waterAir).connect(this.fountainGain).connect(this.fountainPan).connect(this.master);
     waterSrc.start();
 
     // 2. Soft winter night breeze
@@ -242,26 +259,38 @@ export class CathedralAudio {
     this.windGain.gain.value = 0.0;
     windSrc.connect(windLP).connect(this.windGain).connect(this.master);
     windSrc.start(); windLFO.start();
+    this._setupShowAudio();
   }
 
   /** Update spatial mix from player position, doorway openness (0..1), and distance to fountain. */
-  updateSpatial(outsideFactor, doorOpen, distToFountain) {
-    if (!this.ctx) return;
+  updateSpatial(outsideFactor, doorOpen, distToFountain, pan = 0, showLaunched = false) {
+    if (!this.ctx || !this.outBus) return;
     const t = this.ctx.currentTime;
     this._outside = outsideFactor;
     // Indoor chant stays lush inside, then gently warms/muffles outside
     const cutoff = 11000 - outsideFactor * (9200 - doorOpen * 1600);
     this.hallFilter.frequency.setTargetAtTime(Math.max(950, cutoff), t, 0.35);
-    const hallVol = (1.0 - outsideFactor * 0.45) * this._duck;
-    this.hallGain.gain.setTargetAtTime(hallVol, t, 0.3);
+    const hallVol = 1.6 * (1.0 - outsideFactor * 0.45) * this._duck;
+    this.hallGain.gain.setTargetAtTime(hallVol, t, this._duckTc);
+    // Outdoors the chant is distant: less cathedral wash, slightly drier
+    this.hallWet.gain.setTargetAtTime(0.78 * (1 - 0.55 * outsideFactor), t, 0.5);
+    this.docentSend.gain.setTargetAtTime(0.26 * (1 - 0.35 * outsideFactor), t, 0.5);
 
     // Fountain water swells naturally as doors open and you walk closer to the basin
     const prox = Math.max(0, 1 - distToFountain / 28);
     const doorLeak = Math.max(outsideFactor, doorOpen * 0.45);
-    this.fountainGain.gain.setTargetAtTime(prox * prox * doorLeak * 0.42 * this._duck, t, 0.3);
+    this.fountainGain.gain.setTargetAtTime(prox * prox * doorLeak * 0.6 * this._duckAmb, t, this._duckTc);
+    this.waterAir.frequency.setTargetAtTime(1800 + prox * prox * 7500, t, 0.4);
+    // pan fades to centre when standing at the basin (sound surrounds you)
+    this.fountainPan.pan.setTargetAtTime(pan * Math.min(1, distToFountain / 7), t, 0.15);
+
+    // Drone swarm hum + show chimes are outdoor sources that leak through the open doors like the water
+    this.outBus.gain.setTargetAtTime(doorLeak * this._duckAmb, t, this._duckTc);
+    this._swarmBase = showLaunched ? 1 : 0;
+    this.swarmGain.gain.setTargetAtTime(this._swarmBase * (0.012 + 0.03 * prox) , t, 1.4);
 
     // Crisp winter breeze outside
-    this.windGain.gain.setTargetAtTime(outsideFactor * 0.16 * this._duck, t, 0.45);
+    this.windGain.gain.setTargetAtTime(outsideFactor * 0.22 * this._duckAmb, t, 0.45);
   }
 
   /** Play a pre-recorded studio docent clip through Web Audio (reliable in WebXR + subtle cathedral reverb). */
@@ -307,7 +336,10 @@ export class CathedralAudio {
   }
 
   duck(on) {
-    this._duck = on ? 0.38 : 1.0;
+    // Music ducks hard (-8 dB) but ambience only lightly (-2.5 dB); fast attack, slow musical release.
+    this._duck = on ? 0.4 : 1.0;
+    this._duckAmb = on ? 0.75 : 1.0;
+    this._duckTc = on ? 0.12 : 0.9;
   }
 
   toggleMute() {
@@ -316,6 +348,64 @@ export class CathedralAudio {
     if (this.muted) this.ctx.suspend();
     else this.ctx.resume();
     return this.muted;
+  }
+
+  /** Drone-show sound bed: a soft D-rooted swarm hum plus a short-reverb outdoor bus for act chimes. */
+  _setupShowAudio() {
+    const ctx = this.ctx;
+    this.outBus = ctx.createGain(); this.outBus.gain.value = 0;
+    const outDry = ctx.createGain(); outDry.gain.value = 0.9;
+    const outSend = ctx.createGain(); outSend.gain.value = 0.6;
+    this.outBus.connect(outDry).connect(this.master);
+    this.outBus.connect(outSend).connect(this.roomReverb);
+
+    this.swarmGain = ctx.createGain(); this.swarmGain.gain.value = 0;
+    const swarmLP = ctx.createBiquadFilter(); swarmLP.type = 'lowpass'; swarmLP.frequency.value = 780; swarmLP.Q.value = 0.5;
+    const trem = ctx.createOscillator(); trem.frequency.value = 0.35;
+    const tremG = ctx.createGain(); tremG.gain.value = 0.25;
+    const swarmMix = ctx.createGain(); swarmMix.gain.value = 1;
+    trem.connect(tremG).connect(swarmMix.gain);
+    // D3 root, fifth, octave, ninth: sits inside the chant's D Dorian drone so nothing beats against it
+    [[146.83, 0.5], [220.0, 0.32], [293.66, 0.26], [329.63, 0.1]].forEach(([f, a], i) => {
+      for (const d of [-6, 5]) {
+        const o = ctx.createOscillator(); o.type = i === 0 ? 'triangle' : 'sine';
+        o.frequency.value = f; o.detune.value = d + i * 1.3;
+        const g = ctx.createGain(); g.gain.value = a * 0.5;
+        o.connect(g).connect(swarmMix); o.start();
+      }
+    });
+    trem.start();
+    swarmMix.connect(swarmLP).connect(this.swarmGain).connect(this.outBus);
+  }
+
+  /** Soft D-pentatonic bell arpeggio on every drone act change (keyed to the chant, drifts with the act index). */
+  actChime(idx = 0) {
+    if (!this.ctx || this.muted || !this.outBus) return;
+    const ctx = this.ctx;
+    const scale = [293.66, 349.23, 392.0, 440.0, 523.25, 587.33]; // D4 F4 G4 A4 C5 D5 (D Dorian)
+    const now = ctx.currentTime + 0.05;
+    for (let n = 0; n < 3; n++) {
+      const f = scale[(idx * 2 + n * 2) % scale.length];
+      const at = now + n * 0.22;
+      for (const [ratio, amp, dec] of [[1, 1, 2.6], [2.76, 0.25, 1.2]]) {
+        const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * ratio;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(0.05 * amp, at + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + dec);
+        o.connect(g).connect(this.outBus);
+        o.start(at); o.stop(at + dec + 0.1);
+      }
+    }
+  }
+
+  /** Peak sample of the final mix (debug / QA). */
+  getPeak() {
+    if (!this.analyser) return 0;
+    if (!this._td) this._td = new Float32Array(this.analyser.fftSize);
+    this.analyser.getFloatTimeDomainData(this._td);
+    let p = 0; for (const v of this._td) p = Math.max(p, Math.abs(v));
+    return p;
   }
 
   getEnergy() {
