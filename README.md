@@ -77,6 +77,15 @@ Upgraded to **1,600 volumetric 3D drones** with staggered wave liftoff from the 
 | :---: | :---: |
 | ![Courtyard Fountain, Snowfall, Rolling Hills Horizon, and Act 1 Star of Bethlehem 3D Drones](docs/screenshots/courtyard-star-of-bethlehem.png) | ![Act 2 3D Spiral Christmas Tree Drone Formation with Emerald and Gold Synced Fountain Lighting](docs/screenshots/courtyard-christmas-tree.png) |
 
+#### Drone Show Videos (recorded from the live exhibit)
+
+| Oak Doors → Courtyard → Drone Launch (17 s) | Four Drone Acts over the Fountain (25 s) |
+| :---: | :---: |
+| [![Walking through the opening oak doors into the snowy courtyard as 1,600 drones lift off and form the Star of Bethlehem](docs/videos/courtyard-launch.gif)](docs/videos/courtyard-launch.mp4) | [![Drones morphing from the Star of Bethlehem to a Christmas tree, Templar cross, the Theophany figure and NOËL above the fountain](docs/videos/drone-show-acts.gif)](docs/videos/drone-show-acts.mp4) |
+| *The oak doors swing open, the visitor walks out into the snow, and the swarm lifts off.* | *Star of Bethlehem → 3D Christmas Tree → Templar Cross Pattée → The Theophany Figure → NOËL, with the fountain lighting following each act.* |
+
+Click either preview for the full-quality 1280×720 MP4 ([`courtyard-launch.mp4`](docs/videos/courtyard-launch.mp4), [`drone-show-acts.mp4`](docs/videos/drone-show-acts.mp4)). The clips are silent and were rendered frame-by-frame from the real WebGL scene (not screen-recorded) using the built-in `?capture=1` mode, which uses a fixed clock and hides the interface so recordings are smooth and repeatable regardless of machine speed.
+
 ### 6. Spatial Cathedral Audio ([`js/audio.js`](js/audio.js))
 - **Built-In Templar-Style Plainchant:** Zero-dependency Web Audio synthesizer performing two original modal chant movements (**D Dorian Processional** and **A Phrygian Vespers**) with warm glottal vocal filtering, parallel organum, bass drone, and stereo cathedral reverb—plus synthesized inharmonic bronze cathedral bells.
 - **Spatial Outdoor Acoustics:** As you pass through the oak doors, the choir gently warms and muffles behind you while distance-attenuated fountain water and crisp winter night breeze rise around you. A real-time `AnalyserNode` drives subtle audio-reactive breathing across the centerpiece light pillars, etched contours, and fountain jet.

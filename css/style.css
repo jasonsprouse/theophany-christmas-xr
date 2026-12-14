@@ -266,6 +266,17 @@ kbd {
   display: block;
 }
 
+/* ?capture=1 (video recording): hide interactive chrome, keep the act/status HUD */
+body.capture #caption,
+body.capture #toolbar,
+body.capture #hint,
+body.capture #crosshair,
+body.capture #perf,
+body.capture #walk,
+body.capture #VRButton {
+  display: none !important;
+}
+
 #crosshair {
   position: fixed;
   left: 50%;

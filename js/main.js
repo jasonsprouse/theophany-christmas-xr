@@ -20,7 +20,7 @@ const params = new URLSearchParams(location.search);
 
 // ---------- Renderer, Environment Reflections & Half-Res Desktop Bloom ----------
 let highQuality = params.get('quality') !== 'balanced';
-let userPinnedQuality = params.has('quality');
+let userPinnedQuality = params.has('quality') || params.get('capture') === '1';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const maxDpr = () => (highQuality ? 1.5 : 1.0);
@@ -345,6 +345,15 @@ if (params.get('tour') === '1') {
   begin(false);
 }
 
+// ?capture=1 — deterministic offline rendering for recording videos (no audio, no UI chrome, manual clock)
+const captureMode = params.get('capture') === '1';
+if (captureMode) {
+  document.body.classList.add('capture');
+  overlay.classList.add('hidden');
+  lux.group.visible = false;
+  started = true;
+}
+
 // ---------- Main Zero-GC Animation Loop + Adaptive FPS Governor ----------
 const clock = new THREE.Clock();
 const headPos = new THREE.Vector3();
@@ -364,10 +373,12 @@ let lastHudText = '';
 let lastHintText = '';
 let lastHintShown = false;
 
-renderer.setAnimationLoop(() => {
-  const rawDt = clock.getDelta();
+let captureT = 0;
+function frame(fixedDt, skipRender = false) {
+  const rawDt = fixedDt !== undefined ? fixedDt : clock.getDelta();
   const dt = Math.min(rawDt, 0.1);
-  const t = clock.elapsedTime;
+  if (fixedDt !== undefined) captureT += fixedDt;
+  const t = fixedDt !== undefined ? captureT : clock.elapsedTime;
   const audioEnergy = audio.getEnergy();
 
   if (started) {
@@ -414,7 +425,7 @@ renderer.setAnimationLoop(() => {
   if (started) {
     if (!tour.active && !trees.isInspecting()) {
       const s = nearestStation(rig.position);
-      if (s && !lux.visited.has(s)) lux.say(s);
+      if (!captureMode && s && !lux.visited.has(s)) lux.say(s);
     }
 
     const outside = THREE.MathUtils.clamp((DOOR.z - rig.position.z) / 7.5, 0, 1);
@@ -451,7 +462,9 @@ renderer.setAnimationLoop(() => {
 
   // Render: reset info once per frame so draw-call telemetry includes full scene + post passes
   renderer.info.reset();
-  if (renderer.xr.isPresenting || !highQuality) {
+  if (skipRender) {
+    /* capture fast-forward: simulate without drawing */
+  } else if (renderer.xr.isPresenting || !highQuality) {
     renderer.render(scene, camera);
   } else {
     composer.render();
@@ -482,7 +495,8 @@ renderer.setAnimationLoop(() => {
       lowFpsStrikes = 0;
     }
   }
-});
+}
+renderer.setAnimationLoop(captureMode ? null : () => frame());
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -493,6 +507,19 @@ addEventListener('resize', () => {
 });
 
 window.__EXHIBIT__ = {
+  // Offline-capture API (only populated with ?capture=1): manual clock + scripted camera pose
+  capture: captureMode ? {
+    step: (dt, skipRender = false) => frame(dt, skipRender),
+    setPose: (x, y, z, yaw, pitch) => {
+      rig.position.set(x, 0, z);
+      controls.yaw = yaw; controls.pitch = pitch; controls.eyeHeight = y;
+      camera.position.y = y;
+    },
+    setAct: (i, instant = false) => drones.setAct(i, instant),
+    setAutoAdvance: (on) => { drones.autoAdvance = !!on; },
+    actCount: () => drones.actCount,
+    doorOpen: () => hall.getDoorOpenAmount(),
+  } : null,
   inspectOrnament: (on) => trees.setInspecting(on),
   setLightMode: (i) => { const m = hall.setLightMode(i); btnLights.textContent = `Lights: ${m.name.split(' ')[0]}`; },
   setAct: (i) => drones.setAct(i, true),

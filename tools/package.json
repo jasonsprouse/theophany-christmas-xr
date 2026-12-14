@@ -1,0 +1,12 @@
+{
+  "name": "theophany-xr-tools",
+  "private": true,
+  "type": "module",
+  "description": "Optional dev tooling (not needed to run the exhibit): docent audio generation and drone-show video capture.",
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "kokoro-js": "^1.2.1",
+    "puppeteer-core": "^23.0.0",
+    "three": "0.160.0"
+  }
+}

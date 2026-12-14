@@ -2,3 +2,6 @@ __pycache__/
 *.log
 .DS_Store
 Thumbs.db
+tools/node_modules/
+tools/.capture-frames/
+tools/package-lock.json
