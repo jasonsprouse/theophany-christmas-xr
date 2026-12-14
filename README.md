@@ -86,9 +86,14 @@ Upgraded to **1,600 volumetric 3D drones** with staggered wave liftoff from the 
 
 Click either preview for the full-quality 1280×720 MP4 ([`courtyard-launch.mp4`](docs/videos/courtyard-launch.mp4), [`drone-show-acts.mp4`](docs/videos/drone-show-acts.mp4)). The clips are silent and were rendered frame-by-frame from the real WebGL scene (not screen-recorded) using the built-in `?capture=1` mode, which uses a fixed clock and hides the interface so recordings are smooth and repeatable regardless of machine speed.
 
-### 6. Spatial Cathedral Audio ([`js/audio.js`](js/audio.js))
+### 6. Spatial Cathedral Audio & Courtyard Sound Blend ([`js/audio.js`](js/audio.js))
 - **Built-In Templar-Style Plainchant:** Zero-dependency Web Audio synthesizer performing two original modal chant movements (**D Dorian Processional** and **A Phrygian Vespers**) with warm glottal vocal filtering, parallel organum, bass drone, and stereo cathedral reverb—plus synthesized inharmonic bronze cathedral bells.
-- **Spatial Outdoor Acoustics:** As you pass through the oak doors, the choir gently warms and muffles behind you while distance-attenuated fountain water and crisp winter night breeze rise around you. A real-time `AnalyserNode` drives subtle audio-reactive breathing across the centerpiece light pillars, etched contours, and fountain jet.
+- **Courtyard Acoustics & Sound Blend (v1.0.5):**
+  - **Split Reverbs & Glue Compression:** The 6.8 s cathedral reverb stays dedicated to the indoor chant (and dries out smoothly outdoors), while narration, act chimes, and the drone swarm share a shorter 1.9 s stone-room / open-air reverb. A gentle master `DynamicsCompressorNode` glues all layers without clipping.
+  - **Directional Fountain & Winter Breeze:** Fountain water uses distance-based air absorption (`BiquadFilterNode`) and live stereo panning (`StereoPannerNode`) toward the basin relative to head yaw, centering cleanly as you approach the rim, blended with a soft LFO-modulated winter breeze.
+  - **Keyed Drone Show Audio:** Launching the 1,600-drone swarm fades in a soft D-rooted harmonic hum (matching the D Dorian chant) that leaks through the open oak doors like the fountain, paired with D-pentatonic bell chimes on each act transition.
+  - **Asymmetric Ducking & Rebalanced Mix:** Narration ducks the chant (~8 dB) while letting fountain and breeze stay present (~2.5 dB) with fast attack and slow musical release, keeping narration clearly above the bed without swamping the ambience.
+  - A real-time `AnalyserNode` drives subtle audio-reactive breathing across the centerpiece light pillars, etched contours, and fountain jet.
 - **Custom Hymn MP3 Support:** Click **Load MP3** in the top-right toolbar to play any local audio recording directly through the cathedral acoustics, or place a file at `assets/hymn.mp3` and set `"customHymn": "assets/hymn.mp3"` in [`assets/audio-config.json`](assets/audio-config.json).
 
 ### 7. Guide "Lux", Pre-Recorded Neural Narration, Guided Tour & WebXR Controls ([`js/docent.js`](js/docent.js), [`js/xrControls.js`](js/xrControls.js), [`js/main.js`](js/main.js))
@@ -154,6 +159,7 @@ node sync_goodfaith.mjs --check   # verify feed + article parsing
 node sync_goodfaith.mjs --seed    # refresh the committed snapshot
 node --test tests/input.mapping.test.mjs tests/ui.layout.test.mjs tests/posts.parse.test.mjs   # from repo root
 node tools/qa_ui.mjs out          # headless screenshots of menu / tablet / legend
+node tools/qa_audio.mjs           # measure peak & RMS levels across hall / doorway / courtyard scenarios
 ```
 
 ---
