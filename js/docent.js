@@ -115,12 +115,15 @@ export class DocentLux {
     this.capPanel.visible = this.renderer.xr.isPresenting;
 
     clearTimeout(this._timer);
+    this.lastSaid = { keyOrText, markKey, clipKey };
+    this.speaking = true;
     if ('speechSynthesis' in window) {
       try { speechSynthesis.cancel(); } catch (_) {}
     }
     this.audio.stopDocentClip && this.audio.stopDocentClip();
 
     const hide = () => {
+      this.speaking = false;
       this.captionEl.classList.remove('show');
       this.capPanel.visible = false;
       this.audio.duck(false);
@@ -154,6 +157,27 @@ export class DocentLux {
         speechSynthesis.speak(u);
       } catch (_) { /* ignore synth errors */ }
     }
+  }
+
+  /** Stop the current line (menu: Skip). */
+  skip() {
+    clearTimeout(this._timer);
+    this.speaking = false;
+    if ('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch (_) {} }
+    this.audio.stopDocentClip && this.audio.stopDocentClip();
+    this.audio.duck(false);
+    this.hideCaption();
+  }
+
+  /** Replay the last line (menu: Replay). */
+  replay() {
+    if (this.lastSaid) this.say(this.lastSaid.keyOrText, { markKey: this.lastSaid.markKey, clipKey: this.lastSaid.clipKey });
+  }
+
+  /** Narration pause/resume: pausing stops the line; resuming replays it from the start. */
+  toggleNarration() {
+    if (this.speaking) { this.skip(); this.paused = true; return true; }
+    this.paused = false; this.replay(); return false;
   }
 
   hideCaption() {
@@ -206,6 +230,14 @@ export class GuidedTour {
       new THREE.Vector3(0, 23.0, -78.0), // Tilt skyward to 1,600-drone show
     ]);
 
+    // VR comfort mode: blink between stops instead of gliding (no vection)
+    this.vrStops = [
+      { t: 0.0, x: 0, z: 8.2, lx: 0, lz: -3.0 },
+      { t: 11.5, x: 0, z: 3.2, lx: 0, lz: -3.0 },
+      { t: 29.0, x: 6.6, z: -6.5, lx: 10.5, lz: -6.7 },
+      { t: 42.0, x: 0, z: -14.5, lx: 0, lz: -18.5 },
+      { t: 55.0, x: 0, z: -25.2, lx: 0, lz: -34.0 },
+    ];
     this._pos = new THREE.Vector3();
     this._look = new THREE.Vector3();
   }
@@ -214,6 +246,7 @@ export class GuidedTour {
     this.active = true;
     this.elapsed = 0;
     this._fired.clear();
+    this.vr = !!(this.cb.isXR && this.cb.isXR());
     this.cb.onStart && this.cb.onStart();
   }
 
@@ -229,6 +262,11 @@ export class GuidedTour {
     const u = Math.min(1, this.elapsed / this.duration);
     // Smooth ease at very beginning and very end
     const s = u < 0.06 ? (u / 0.06) * 0.06 : u;
+    if (this.vr) {
+      this.vrStops.forEach((st, i) => {
+        if (this.elapsed >= st.t && !this._fired.has('stop' + i)) { this._fired.add('stop' + i); this.cb.blinkTo && this.cb.blinkTo(st); }
+      });
+    } else {
     this.posCurve.getPointAt(s, this._pos);
     this.lookCurve.getPointAt(s, this._look);
 
@@ -242,6 +280,7 @@ export class GuidedTour {
     const yaw = Math.atan2(-dx, -dz);
     const pitch = THREE.MathUtils.clamp(Math.atan2(dy, horiz), -1.1, 1.1);
     setAngles(yaw, pitch);
+    }
 
     // Timed narrative & visual cues along the tour
     const fire = (id, sec, fn) => {
