@@ -111,7 +111,50 @@ Click either preview for the full-quality 1280×720 MP4 ([`courtyard-launch.mp4`
 | `F` / `E` | Jump to Fountain Courtyard / Entrance |
 | `1–8` / `Space` | Jump to Drone Act 1–8 / Relaunch drone swarm |
 | `H` / `M` / `P` / `Esc` | Ask Lux / Mute audio / Toggle live FPS & draw-call stats / Close inspector or stand up |
-| **WebXR Headsets** | Left stick walks · Right stick snap-turns · Right grip teleports (arc) · Trigger interacts · Left wrist opens Command Deck |
+| `Tab` / ☰ button | Open the **Theophany Menu** (etched-glass menu, see below) |
+| `N` | Pause / resume Lux narration |
+| **WebXR (Quest Touch)** | See the controller scheme below |
+
+---
+
+## Theophany Menu, Browser Tablet & Natural XR Controls (v1.0.4)
+
+![Theophany Menu](docs/screenshots/theophany-menu.jpg)
+
+The **Theophany Menu** is a floating etched-glass panel whose bezel is composited from the Theophany line art. It opens with **Y** (or left-stick click) in VR, `Tab` or the **Theophany Menu** toolbar button on desktop, and offers Guided Tour, Centerpiece / Trees / Fountain jumps, drone acts, light mode, mute, Lux controls (ask / pause / replay / skip), comfort settings, a controller legend, and the **Browser**.
+
+| Control | Quest Touch action |
+|---|---|
+| Left stick | Walk (smooth, 1.8 m/s; teleport mode available in the menu) |
+| Right stick | 30° snap turn (smooth turn available) |
+| Either stick forward → release | Teleport arc: aim, release to go, pull back to cancel |
+| Trigger | Select / click |
+| Grip | Grab and move the menu or tablet |
+| **Y** / left-stick click | Theophany Menu |
+| **B** | Back (ornament → tablet → menu → stand up) |
+| **X** | Pause / resume narration |
+| **A** | Ask Lux |
+| Stick while pointing at tablet | Scroll |
+
+Comfort: laser hit-dot with hover glow and haptic ticks, tunnel vignette while moving, blink-to-stop (fade, then reposition) for the guided tour in VR, and a first-run controller legend. Settings persist in `localStorage`.
+
+### Browser tablet for goodfaith.church/post
+
+| List | Article |
+|---|---|
+| ![Tablet list](docs/screenshots/browser-tablet-list.jpg) | ![Tablet article](docs/screenshots/browser-tablet-article.jpg) |
+
+> **Honest scope:** WebGL/WebXR cannot embed a live website (cross-origin pixels are not readable, and DOM overlays are unavailable in immersive VR). The tablet is therefore a *synced reader*: it renders a snapshot of the blog (`data/posts.json` + `assets/posts/`) refreshed every 6 hours by the Pages workflow via `tools/sync_goodfaith.mjs`. **Open full site** ends the VR session and opens `https://goodfaith.church/post/` in the headset browser. Only `goodfaith.church` over https is ever opened.
+>
+> Live mode (`?live=1`) fetches `/post/index.xml` directly if the site ever sends CORS headers, e.g. on Netlify: `/post/*` → `Access-Control-Allow-Origin: https://jasonsprouse.github.io`.
+
+```powershell
+cd tools; npm install
+node sync_goodfaith.mjs --check   # verify feed + article parsing
+node sync_goodfaith.mjs --seed    # refresh the committed snapshot
+node --test tests/input.mapping.test.mjs tests/ui.layout.test.mjs tests/posts.parse.test.mjs   # from repo root
+node tools/qa_ui.mjs out          # headless screenshots of menu / tablet / legend
+```
 
 ---
 
@@ -154,6 +197,11 @@ powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 8093
     ├── drones.js               # 1,600-drone volumetric 3D choreographed show
     ├── audio.js                # Modal plainchant, bronze bells, FFT & spatial courtyard audio
     ├── docent.js               # Lux guide companion & 70-second Cinematic Guided Tour
-    ├── xrControls.js           # Desktop, touch & WebXR teleport arc + wrist command deck
+    ├── xrControls.js           # Desktop, touch & WebXR input (router-driven), comfort, panels
+    ├── xrInput.js              # Pure controller-to-intent mapping (unit tested)
+    ├── etchedGlass.js          # Etched-glass panel with Theophany line-art bezel
+    ├── theophanyMenu.js        # Floating Theophany Menu
+    ├── tablet.js · posts.js    # goodfaith.church reader tablet + snapshot/feed loader
+    ├── legend.js · layout.js   # Controller legend, text layout helpers
     └── main.js                 # Scene orchestrator, PMREM, desktop bloom & XR pipeline
 ```

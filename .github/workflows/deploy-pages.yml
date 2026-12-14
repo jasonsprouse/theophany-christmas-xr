@@ -4,6 +4,8 @@ on:
   push:
     branches: ["main"]
   workflow_dispatch:
+  schedule:
+    - cron: '0 */6 * * *'   # refresh the goodfaith.church blog snapshot
 
 permissions:
   contents: read
@@ -23,6 +25,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Sync goodfaith.church blog snapshot (best effort)
+        continue-on-error: true
+        working-directory: tools
+        run: |
+          npm install --no-audit --no-fund node-html-parser ffmpeg-static
+          node sync_goodfaith.mjs
       - name: Setup Pages
         uses: actions/configure-pages@v5
         with:

@@ -6,6 +6,7 @@
   "dependencies": {
     "ffmpeg-static": "^5.2.0",
     "kokoro-js": "^1.2.1",
+    "node-html-parser": "^6.1.13",
     "puppeteer-core": "^23.0.0",
     "three": "0.160.0"
   }

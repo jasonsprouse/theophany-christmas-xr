@@ -14,6 +14,13 @@ import { DroneShow } from './drones.js';
 import { CathedralAudio } from './audio.js';
 import { DocentLux, GuidedTour } from './docent.js';
 import { XRControlRig } from './xrControls.js';
+import { loadLineArt, updateEtchedGlass, createGlassPanel } from './etchedGlass.js';
+import { TheophanyMenu } from './theophanyMenu.js';
+import { BrowserTablet } from './tablet.js';
+import { ControllerLegend } from './legend.js';
+import { isAllowedUrl } from './posts.js';
+
+loadLineArt();
 
 const bootStart = performance.now();
 const params = new URLSearchParams(location.search);
@@ -134,6 +141,8 @@ const tour = new GuidedTour({
     trees.setInspecting(false);
   },
   say: (k) => lux.say(k),
+  isXR: () => renderer.xr.isPresenting,
+  blinkTo: (st) => controls.blink(() => { controls.teleport(st.x, st.z); controls.faceTowards(st.lx, st.lz); }),
   setLightMode: (idx) => {
     const m = hall.setLightMode(idx);
     btnLights.textContent = `Lights: ${m.name.split(' ')[0]}`;
@@ -168,11 +177,15 @@ const controls = new XRControlRig({
   colliders,
   actions: {
     isStarted: () => started,
+    toggleMenu: () => toggleMenu(),
+    toggleNarration: () => lux.toggleNarration(),
+    back: () => controls.actions.onEscape(),
     isInspecting: () => trees.isInspecting(),
     rotateInspector: (delta) => trees.rotateInspector(delta),
     onManualInput: () => { if (tour.active) tour.stop(); },
     onEscape: () => {
-      if (trees.isInspecting()) trees.setInspecting(false);
+      if (closeTopLayer()) { /* closed tablet / menu / legend */ }
+      else if (trees.isInspecting()) trees.setInspecting(false);
       else if (tour.active) tour.stop();
       else if (controls.seated) controls.standUp();
     },
@@ -244,6 +257,10 @@ const controls = new XRControlRig({
     onXRStart: () => {
       hall.setShadowsEnabled(false);
       if (renderer.xr.setFoveation) renderer.xr.setFoveation(1);
+      if (!localStorage.getItem('theophany-legend-seen')) {
+        try { localStorage.setItem('theophany-legend-seen', '1'); } catch (_) {}
+        setTimeout(() => legend.show(camera, 14), 1500);
+      }
       begin(false);
     },
     onXREnd: () => {
@@ -266,6 +283,93 @@ function applyQuality(high, auto = false) {
   btnQuality.textContent = high ? 'Quality: High' : (auto ? 'Quality: Auto' : 'Quality: Balanced');
 }
 applyQuality(highQuality);
+
+// ---------- Theophany Menu, Browser tablet & controller legend (etched-glass panels) ----------
+const GOODFAITH_POST_URL = 'https://goodfaith.church/post/';
+const legend = new ControllerLegend();
+const tablet = new BrowserTablet({
+  onAction: (a) => {
+    if (a.type === 'close') closeTablet();
+    else if (a.type === 'openSite') openSite(a.url || GOODFAITH_POST_URL);
+  },
+});
+const tabletGlass = createGlassPanel({ w: 0.46, h: 0.64, bezel: 0.045, screenTexture: tablet.texture });
+const tabletPanel = {
+  name: 'tablet',
+  group: tabletGlass.group,
+  screen: tabletGlass.screen,
+  visible: false,
+  hover: (u, v) => tablet.hover(u, v),
+  click: (u, v) => tablet.click(u, v),
+  scrollBy: (px) => tablet.scrollBy(px),
+};
+tabletGlass.group.visible = false;
+const menu = new TheophanyMenu({
+  getState: () => {
+    const s = controls.getSettings();
+    return { lightName: hall.getLightMode().name, muted: audio.muted, locomotion: s.locomotion, turn: s.turn, vignette: s.vignette };
+  },
+  onAction: (id) => menuAction(id),
+});
+scene.add(menu.group, tabletGlass.group, legend.group);
+controls.registerPanel('menu', menu);
+controls.registerPanel('tablet', tabletPanel);
+controls.registerPanel('legend', legend);
+
+function placeFacing(group, dist, dy = 0) {
+  const p = new THREE.Vector3(); camera.getWorldPosition(p);
+  const q = new THREE.Quaternion(); camera.getWorldQuaternion(q);
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q); f.y = 0;
+  if (f.lengthSq() < 1e-4) f.set(0, 0, -1);
+  f.normalize();
+  group.position.set(p.x + f.x * dist, Math.min(1.7, Math.max(1.1, p.y - 0.15 + dy)), p.z + f.z * dist);
+  group.lookAt(p.x, group.position.y, p.z);
+}
+let tabletLoaded = false;
+function openTablet() {
+  placeFacing(tabletGlass.group, 0.95);
+  tabletPanel.visible = true; tabletGlass.group.visible = true;
+  if (!tabletLoaded) { tabletLoaded = true; tablet.load(params.get('live') === '1'); } // live feed only works once goodfaith.church sends CORS headers
+}
+function closeTablet() { tabletPanel.visible = false; tabletGlass.group.visible = false; }
+function toggleMenu() {
+  if (!started) return;
+  if (menu.visible) menu.close(); else menu.open(camera);
+}
+/** Back chain: legend -> tablet (article->list->closed) -> menu. Returns true if something closed. */
+function closeTopLayer() {
+  if (legend.visible) { legend.hide(); return true; }
+  if (tabletPanel.visible) { if (!tablet.goBack()) closeTablet(); return true; }
+  if (menu.visible) { menu.close(); return true; }
+  return false;
+}
+function openSite(url) {
+  if (!isAllowedUrl(url)) return;
+  const s = renderer.xr.getSession && renderer.xr.getSession();
+  if (s) s.end().catch(() => {});
+  window.open(url, '_blank', 'noopener');
+}
+function menuAction(id) {
+  const A = controls.actions;
+  switch (id) {
+    case 'tour': menu.close(); A.toggleTour(); break;
+    case 'exhibit': menu.close(); A.goEntrance(); controls.faceTowards(0, -3); break;
+    case 'trees': menu.close(); A.goTree(); break;
+    case 'fountain': menu.close(); A.goFountain(); break;
+    case 'nextAct': A.nextAct(); break;
+    case 'lights': A.cycleLights(); break;
+    case 'mute': A.toggleMute(); break;
+    case 'lux': menu.close(); A.askLux(); break;
+    case 'narration': lux.toggleNarration(); break;
+    case 'replay': lux.replay(); break;
+    case 'skip': lux.skip(); break;
+    case 'browser': menu.close(); openTablet(); break;
+    case 'locomotion': case 'turn': case 'vignette': controls.cycleSetting(id); break;
+    case 'legend': menu.close(); legend.show(camera, 0); break;
+    case 'close': menu.close(); break;
+  }
+  menu._dirty = true;
+}
 
 // ---------- Toolbar & Start Overlay Buttons ----------
 const overlay = document.getElementById('overlay');
@@ -308,6 +412,7 @@ document.getElementById('btn-fountain').addEventListener('click', () => {
   if (!drones.launched) drones.triggerLaunch(0);
 });
 document.getElementById('btn-act').addEventListener('click', () => { drones.nextAct(); });
+document.getElementById('btn-menu').addEventListener('click', () => toggleMenu());
 btnQuality.addEventListener('click', () => {
   userPinnedQuality = true;
   applyQuality(!highQuality, false);
@@ -384,6 +489,14 @@ function frame(fixedDt, skipRender = false) {
   if (started) {
     if (tour.active) tour.update(dt, rig, (y, p) => controls.setAngles(y, p));
     controls.update(dt, tour.active);
+  }
+
+  // Etched-glass UI (menu, tablet, legend): redraw only when dirty, single transparent pass each
+  if (menu.visible) menu.tick();
+  if (tabletPanel.visible) tablet.tick();
+  if (legend.visible) legend.tick();
+  if (menu.visible || tabletPanel.visible || legend.visible) {
+    updateEtchedGlass(t, hall.getLightMode().pillarTint, audioEnergy);
   }
 
   frameState.audioEnergy = audioEnergy;
@@ -519,6 +632,12 @@ window.__EXHIBIT__ = {
     setAutoAdvance: (on) => { drones.autoAdvance = !!on; },
     actCount: () => drones.actCount,
     doorOpen: () => hall.getDoorOpenAmount(),
+    openMenu: () => { menu.open(camera); },
+    openTablet: (postIdx = null) => { openTablet(); if (postIdx !== null) tablet.showPost(tablet.posts[postIdx]?.id); },
+    showLegend: () => legend.show(camera, 0),
+    clickPanel: (name, u, v) => ({ menu, tablet: tabletPanel, legend }[name])?.click(u, v),
+    scrollTablet: (px) => tabletPanel.scrollBy(px),
+    hideUI: () => { menu.close(); tabletPanel.visible = false; tabletPanel.group.visible = false; legend.hide(); },
   } : null,
   inspectOrnament: (on) => trees.setInspecting(on),
   setLightMode: (i) => { const m = hall.setLightMode(i); btnLights.textContent = `Lights: ${m.name.split(' ')[0]}`; },
