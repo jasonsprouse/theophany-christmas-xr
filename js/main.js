@@ -478,6 +478,7 @@ let lastHudText = '';
 let lastHintText = '';
 let lastHintShown = false;
 
+let lastActIdx = -1;
 let captureT = 0;
 function frame(fixedDt, skipRender = false) {
   const rawDt = fixedDt !== undefined ? fixedDt : clock.getDelta();
@@ -543,7 +544,15 @@ function frame(fixedDt, skipRender = false) {
 
     const outside = THREE.MathUtils.clamp((DOOR.z - rig.position.z) / 7.5, 0, 1);
     const distFountain = Math.hypot(rig.position.x - FOUNTAIN.x, rig.position.z - FOUNTAIN.z);
-    audio.updateSpatial(outside, hall.getDoorOpenAmount(), distFountain);
+    // stereo bearing of the fountain relative to where the head is facing (-1 left .. +1 right)
+    const fdx = FOUNTAIN.x - headPos.x, fdz = FOUNTAIN.z - headPos.z;
+    const fLen = Math.hypot(fdx, fdz) || 1;
+    const fountainPan = THREE.MathUtils.clamp(((fdx * Math.cos(headYaw)) - (fdz * Math.sin(headYaw))) / fLen, -1, 1) * 0.85;
+    audio.updateSpatial(outside, hall.getDoorOpenAmount(), distFountain, fountainPan, drones.launched);
+    if (drones.idx !== lastActIdx) {
+      if (lastActIdx !== -1 && drones.launched && !captureMode) audio.actChime(drones.idx);
+      lastActIdx = drones.idx;
+    }
 
     // Avoid redundant DOM writes every frame
     let nextHud;
@@ -620,6 +629,7 @@ addEventListener('resize', () => {
 });
 
 window.__EXHIBIT__ = {
+  audio,
   // Offline-capture API (only populated with ?capture=1): manual clock + scripted camera pose
   capture: captureMode ? {
     step: (dt, skipRender = false) => frame(dt, skipRender),
